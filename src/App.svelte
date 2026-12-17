@@ -19,6 +19,8 @@
   import Guide from "./Guide.svelte";
   import GuideSide from "./GuideSide.svelte";
   import { desk } from "./desk";
+  import SoundButton from "./SoundButton.svelte";
+  import { setMusicScene } from "./music";
   const TOP: [string, string][] = [["play", "Play"], ["guide", "Guide"], ["friends", "Friends"], ["games", "My games"], ["settings", "Settings"]];
   const topOn = (r: string, at: string) => at === r || (r === "guide" && ["rules", "combat", "glossary", "term", "roles"].includes(at)) || (r === "play" && (at === "create" || at === "party"));
 
@@ -168,6 +170,9 @@
   $: full = party && players.length === party.size;
   // Menu screens get the river port, list screens the quiet river. The game sets its own day or night picture.
   $: inGame = route === "party" && party && party.status !== "lobby" && party.status !== "starting";
+  // Lobby music plays everywhere except inside a game (Nik, 17 Dec).
+  $: setMusicScene(ready && !inGame);
+  $: topbar = $desk && ready && session && route !== "home" && !inGame;
   $: bg = !ready || !session || route === "home" || route === "play" ? "menu" : "nav";
 
   const onHash = () => route_();
@@ -187,8 +192,9 @@
 </script>
 
 {#if !inGame}<div class="backdrop {bg}" style="background-image:url({import.meta.env.BASE_URL}bg/{bg}{$desk ? "-wide" : ""}.webp)" aria-hidden="true"></div>{/if}
-{#if $desk && ready && session && route !== "home" && !inGame}
-  <nav class="topbar" aria-label="Main"><button class="brand" on:click={() => go("home")}>Lanterns <span class="amp">&amp;</span> Lies</button><span class="grow"></span>{#each TOP as [r, l]}<button class="tb" class:on={topOn(r, route)} on:click={() => go(r)}>{l}</button>{/each}<span class="me dim">{session.user.user_metadata?.display_name ?? ""}</span></nav>
+{#if topbar}
+  <nav class="topbar" aria-label="Main"><button class="brand" on:click={() => go("home")}>Lanterns <span class="amp">&amp;</span> Lies</button><span class="grow"></span>{#each TOP as [r, l]}<button class="tb" class:on={topOn(r, route)} on:click={() => go(r)}>{l}</button>{/each}<span class="me dim">{session.user.user_metadata?.display_name ?? ""}</span><SoundButton /></nav>
+{:else if ready && !inGame}<SoundButton floating />
 {/if}
 {#if !ready}
   <Loading />

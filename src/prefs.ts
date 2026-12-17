@@ -4,9 +4,15 @@ import { call } from "./api";
 const get = (k: string, d: boolean) => { try { const v = localStorage.getItem("lnl-" + k); return v === null ? d : v === "1"; } catch { return d; } };
 const set = (k: string, v: boolean) => { try { localStorage.setItem("lnl-" + k, v ? "1" : "0"); } catch { /* storage blocked */ } };
 
+const getN = (k: string, d: number) => { try { const v = Number(localStorage.getItem("lnl-" + k)); return localStorage.getItem("lnl-" + k) === null || !isFinite(v) ? d : v; } catch { return d; } };
+const setN = (k: string, v: number) => { try { localStorage.setItem("lnl-" + k, String(v)); } catch { /* storage blocked */ } };
+
 export const prefs = {
   get buzz() { return get("buzz", true); }, set buzz(v: boolean) { set("buzz", v); },
   get awake() { return get("awake", true); }, set awake(v: boolean) { set("awake", v); },
+  // Lobby music (Nik, 17 Dec): on by default at half volume; 0 to 100.
+  get music() { return get("music", true); }, set music(v: boolean) { set("music", v); },
+  get musicVol() { return getN("music-vol", 50); }, set musicVol(v: number) { setN("music-vol", v); },
 };
 
 // Phones without a vibration motor (and every iPhone) simply ignore this.

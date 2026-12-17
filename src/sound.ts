@@ -3,9 +3,11 @@
 import { prefs } from "./prefs";
 
 let ctx: AudioContext | null = null;
-export function unlock() {
+export function audioCtx() {
   try { ctx ??= new (window.AudioContext || (window as any).webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); } catch { /* no audio */ }
+  return ctx;
 }
+export const unlock = () => { audioCtx(); };
 export function chime() {
   if (!ctx || !prefs.buzz) return;
   const t = ctx.currentTime;

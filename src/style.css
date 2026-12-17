@@ -420,3 +420,13 @@ button.pick.s1, .picker button.s1 { border-color:#8fb0ea; background:#1d2a45; co
 .picker button.live > span:first-child { color:var(--lamp); font-weight:600; }
 /* After the game (Nik, 15 Nov): the role chip is a fixed label, styled like the button it replaces. */
 span.chip { display:inline-flex; align-items:center; border:1px solid var(--line); border-radius:8px; }
+
+/* Lobby music (Nik, 17 Dec): the quick mute button and the volume slider in Settings */
+.sndbtn { display:inline-flex; align-items:center; justify-content:center; width:40px; height:40px; min-height:40px; padding:0; border-radius:50%; background:rgba(20,22,28,.55); border:1px solid var(--line); color:var(--text); flex:none; }
+.sndbtn[aria-pressed="true"] { color:var(--dim); }
+.sndbtn.floating { position:fixed; top:calc(env(safe-area-inset-top, 0px) + 10px); right:calc(env(safe-area-inset-right, 0px) + 10px); z-index:5; }
+html.desk .topbar .sndbtn { margin-left:12px; background:transparent; }
+html.desk .sndbtn.floating { top:18px; right:28px; }
+.vol input[type=range] { flex:1; min-width:0; accent-color:var(--lamp); }
+.vol .pct { width:3.2em; text-align:right; }
+.vol.off { opacity:.55; }

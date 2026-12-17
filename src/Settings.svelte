@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { call, sb } from "./api";
   import { prefs, canBuzz, buzz, pushState, pushOn, pushOff, pushSupported, needsHomeScreen } from "./prefs";
+  import { musicOn, musicVol, startMusic } from "./music";
   export let onBack: () => void;
   export let onSignOut: () => void;
 
@@ -86,6 +87,10 @@
     <h3 class="group">Account</h3>
     <button class="line" on:click={() => { newEmail = ""; curPw = ""; view = "email"; }}><span>Email</span><span class="dim">{me.email ? mask(me.email) : "…"}{me.verified ? " · Verified" : ""} ›</span></button>
     <button class="line" on:click={() => (view = "password")}><span>Password</span><span class="dim">Change ›</span></button>
+
+    <h3 class="group">Sound</h3>
+    <button class="line" role="switch" aria-checked={$musicOn} on:click={() => { musicOn.update((v) => !v); startMusic(); }}><span>Music<br /><span class="dim small">The Lobby Theme, on the menus and in the lobby. It fades out when a game starts.</span></span><span class="toggle" class:on={$musicOn}></span></button>
+    <label class="line static vol" class:off={!$musicOn}><span>Volume</span><input type="range" min="0" max="100" step="1" bind:value={$musicVol} on:input={() => { if (!$musicOn && $musicVol > 0) musicOn.set(true); startMusic(); }} aria-label="Music volume" /><span class="dim small pct">{$musicVol}%</span></label>
 
     <h3 class="group">In the game</h3>
     <button class="line" role="switch" aria-checked={buzzOn} on:click={toggleBuzz}><span>Buzz on each phase{#if !canBuzz()}<br /><span class="dim small">This phone can't buzz.</span>{/if}</span><span class="toggle" class:on={buzzOn}></span></button>
