@@ -1,6 +1,9 @@
 // Lobby music (Nik, 17 Dec): the Lobby Theme plays on the menus and in a party's lobby, and fades out once a game starts.
 // The file is the full track followed by 5 seconds of silence, so looping it gives track, pause, track.
-// Browsers only allow sound after a tap, so it starts on the first tap or key press anywhere.
+// Browsers only allow sound after a tap. Phones count a finished tap (touchend/click), not pointerdown, so it listens
+// for those and keeps listening until the sound is really running; the sign-in screen gets it too (Nik, 18 Dec).
+// If the browser already allows sound on load, it starts straight away.
+// It keeps playing when the tab or window is in the background (Nik, 18 Dec).
 // Volume goes through Web Audio because iPhones ignore an audio element's own volume.
 import { writable, get } from "svelte/store";
 import { prefs } from "./prefs";
@@ -16,7 +19,7 @@ const level = () => (get(musicOn) ? (get(musicVol) / 100) ** 2 : 0); // squared,
 
 function apply() {
   if (!started || !el) return;
-  const target = wanted && document.visibilityState === "visible" ? level() : 0;
+  const target = wanted ? level() : 0;
   clearTimeout(stopTimer);
   if (gain && gain.context.state !== "closed") {
     const t = gain.context.currentTime;
@@ -29,7 +32,7 @@ function apply() {
 export function startMusic() {
   if (started) { audioCtx(); apply(); return; }
   started = true;
-  el = new Audio(import.meta.env.BASE_URL + "music/lobby-theme.mp3");
+  el = new Audio(import.meta.env.BASE_URL + "music/lobby-theme.mp3?v=2");
   el.loop = true; el.preload = "auto";
   const c = audioCtx();
   if (c) { try { gain = c.createGain(); gain.gain.value = 0; c.createMediaElementSource(el).connect(gain); gain.connect(c.destination); } catch { gain = null; } }
@@ -43,8 +46,17 @@ export function setMusicScene(on: boolean) { if (on !== wanted) { wanted = on; a
 musicOn.subscribe((v) => { prefs.music = v; apply(); });
 musicVol.subscribe((v) => { prefs.musicVol = v; apply(); });
 
+const GESTURES = ["pointerup", "touchend", "click", "keydown"];
+const running = () => !!gain && gain.context.state === "running" && !!el && !el.paused; // really sounding
+function unlock() {
+  startMusic();
+  if (running()) GESTURES.forEach((e) => removeEventListener(e, unlock, true));
+}
+
 if (typeof window !== "undefined") {
-  const first = () => { startMusic(); removeEventListener("pointerdown", first, true); removeEventListener("keydown", first, true); };
-  addEventListener("pointerdown", first, true); addEventListener("keydown", first, true);
-  document.addEventListener("visibilitychange", apply);
+  GESTURES.forEach((e) => addEventListener(e, unlock, true));
+  // Back in front after the phone suspended the audio: wake it again.
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && started) { audioCtx(); apply(); } });
+  // Sound allowed without a tap already (the browser knows the site): start now.
+  if (audioCtx()?.state === "running") unlock();
 }

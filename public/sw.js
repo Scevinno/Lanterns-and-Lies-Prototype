@@ -1,7 +1,7 @@
 // Lanterns & Lies service worker (12 Nov): fast reopening and push notifications.
 // Built files have hashed names, so they never change: cache first. Pictures and fonts keep their names, so they
 // are served from the cache at once and refreshed in the background. The page itself always tries the network first.
-const CACHE = "lnl-v22"; // v22: lobby music and the sound button (17 Dec)
+const CACHE = "lnl-v23"; // v23: lobby music with the waltz section, plays on sign-in and in the background (18 Dec)
 const SCOPE = self.registration.scope;
 
 self.addEventListener("install", () => self.skipWaiting());
