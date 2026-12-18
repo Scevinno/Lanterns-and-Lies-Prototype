@@ -1,5 +1,6 @@
 // Lobby music (Nik, 17 Dec): the Lobby Theme plays on the menus and in a party's lobby, and fades out once a game starts.
-// The file is the full track followed by 5 seconds of silence, so looping it gives track, pause, track.
+// The file is the Lobby Theme with the harbour (water, ropes, the tower bell) mixed in. It plays back to back with no
+// added pause; its own fade at the end is the pause (Nik, 18 Dec).
 // Browsers only allow sound after a tap. Phones count a finished tap (touchend/click), not pointerdown, so it listens
 // for those and keeps listening until the sound is really running; the sign-in screen gets it too (Nik, 18 Dec).
 // If the browser already allows sound on load, it starts straight away.
@@ -32,7 +33,7 @@ function apply() {
 export function startMusic() {
   if (started) { audioCtx(); apply(); return; }
   started = true;
-  el = new Audio(import.meta.env.BASE_URL + "music/lobby-theme.mp3?v=2");
+  el = new Audio(import.meta.env.BASE_URL + "music/lobby-theme.mp3?v=3");
   el.loop = true; el.preload = "auto";
   const c = audioCtx();
   if (c) { try { gain = c.createGain(); gain.gain.value = 0; c.createMediaElementSource(el).connect(gain); gain.connect(c.destination); } catch { gain = null; } }
