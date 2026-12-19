@@ -136,7 +136,7 @@
   }
   let t1: any, t2: any;
   onMount(async () => {
-    preloadSfx("bell", "snuff", "birds", "ship", "water", "horn", "knock", "tick", "tock", "light", "gulls");
+    preloadSfx("bell", "snuff", "birds", "ship", "water", "horn", "knock", "tick", "tock", "gulls");
     resubscribe(); await Promise.all([syncClock(), refresh()]); keepAwake();
     t1 = setInterval(tick, 250); t2 = setInterval(() => { if (document.visibilityState === "visible") refresh().catch(() => (online = false)); }, 10000);
     for (const ev of ["visibilitychange", "focus", "pageshow", "online"]) (ev === "visibilitychange" ? document : window).addEventListener(ev, wakeUp);

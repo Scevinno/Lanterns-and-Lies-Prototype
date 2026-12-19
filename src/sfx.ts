@@ -1,4 +1,4 @@
-// Game sounds (Nik, 19 Dec): bells, cards, the lantern and the river, as short files in public/sfx.
+// Game sounds (Nik, 19 Dec): bells, cards and the river, as short files in public/sfx.
 // Rules: every death sounds the same whoever caused it, so a sound never gives a role away; a player found innocent has
 // no sound (Nik); and in an in-person game only one device plays them, because ten phones in a room drift apart. That is
 // the device that made the party, until someone taps the speaker in the game's header.
@@ -6,8 +6,8 @@ import { writable, get } from "svelte/store";
 import { prefs } from "./prefs";
 import { audioCtx } from "./sound";
 
-export type Sound = "bell" | "horn" | "ship" | "gulls" | "birds" | "knock" | "tick" | "tock" | "card-place" | "card-gather" | "riffle-1" | "riffle-2"
-  | "deck-square" | "card-slide" | "card-flip" | "snuff" | "light" | "page" | "water";
+export type Sound = "bell" | "horn" | "ship" | "gulls" | "birds" | "knock" | "tick" | "tock" | "card-place" | "card-gather" | "riffle-1" | "riffle-2" | "riffle-3"
+  | "deck-square" | "card-slide" | "card-flip" | "snuff" | "water";
 export const sfxOn = writable(prefs.sfx);
 export const sfxVol = writable(prefs.sfxVol);
 /** Whether this device plays sounds for the party on screen. Always true online and on the menus. */
@@ -24,7 +24,7 @@ const audible = () => get(sfxOn) && get(sfxHere) && get(sfxVol) > 0;
 function load(c: AudioContext, n: Sound) {
   let f = files.get(n);
   if (!f) {
-    f = fetch(`${import.meta.env.BASE_URL}sfx/${n}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+    f = fetch(`${import.meta.env.BASE_URL}sfx/${n}.mp3?v=2`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
       .then((b) => new Promise<AudioBuffer>((ok, no) => c.decodeAudioData(b, ok, no))).catch(() => { files.delete(n); return null; });
     files.set(n, f);
   }

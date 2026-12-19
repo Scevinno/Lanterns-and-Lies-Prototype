@@ -58,7 +58,7 @@
   const GUIDES = ["guide", "rules", "combat", "glossary", "roles", "rosters"];
   async function route_() {
     const h = location.hash.replace(/^#\/?/, "") || "home";
-    if (ready && GUIDES.includes(h) && h !== route) sfx("page");
+    if (ready && GUIDES.includes(h) && h !== route) sfx("card-place", { vol: 0.6 });
     if (h.startsWith("join/")) { pendingCode = h.slice(5).toUpperCase(); if (session) { await join(pendingCode); pendingCode = ""; } else route = "home"; return; }
     if (h.startsWith("party/")) { await openParty(h.slice(6)); return; }
     if (h === "rosters") { guideTab = "rosters"; openRole = null; route = "roles"; leaveChannel(); return; }
@@ -131,7 +131,7 @@
   }
   const backToSignIn = () => { mode = "in"; otp = ""; note = ""; if (resetting) { resetting = false; sb.auth.signOut(); } };
   async function create() {
-    busy = true; sfx("light");
+    busy = true; sfx("card-place");
     try { const r = await call("createParty", { size, mode: evil, timers, inPerson }); go("party/" + r.id); } catch (e) { fail(e); }
     busy = false;
   }
@@ -150,7 +150,7 @@
   async function openParty(id: string) {
     leaveChannel(); route = "party"; await Promise.all([syncClock(), loadLobby(id)]);
     if (!party) { fail(new Error("You are not in that party.")); go("play"); return; }
-    enterParty(party, session.user.id); preloadSfx("card-place", "card-gather", "riffle-1", "riffle-2", "deck-square", "card-slide", "card-flip");
+    enterParty(party, session.user.id); preloadSfx("card-place", "card-gather", "riffle-1", "riffle-2", "riffle-3", "deck-square", "card-slide", "card-flip");
     showInvite = false; invited = []; loadFriends();
     const QRCode = (await import("qrcode")).default; // loaded only when a lobby opens
     qr = await QRCode.toDataURL(shareLink(party.code), { margin: 1, width: 360, color: { dark: "#14161C", light: "#EDE6D6" } });
@@ -399,7 +399,7 @@
     <h1 class="mark">Lanterns<br /><span class="amp">&amp;</span> Lies</h1>
     <p class="dim tc">Signed in as {session.user.user_metadata?.display_name ?? session.user.email}</p>
     <div class="stack">
-      <button class="go wide" on:click={() => { sfx("light"); go("play"); }}>Play</button>
+      <button class="go wide" on:click={() => { sfx("card-flip"); go("play"); }}>Play</button>
       <button class="wide" on:click={() => go("guide")}>Guide</button>
       <button class="wide" on:click={() => go("friends")}>Friends{#if invites + requests}<span class="badge" aria-label="{invites + requests} new">{invites + requests}</span>{/if}</button>
       <button class="wide" on:click={() => go("games")}>My games</button>

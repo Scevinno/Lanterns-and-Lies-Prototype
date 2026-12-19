@@ -16,7 +16,7 @@ export function cues(prev: Pub | null, next: Pub): Cue[] {
     out.push({ s: "birds", at: 0, ...(died ? { until: 1.5 } : {}) });
     for (let i = 0; i < Math.min(died, 4); i++) death(deathAt(i));
     if (!died) out.push({ s: "ship", at: 2.2 });
-    if (relit) out.push({ s: "light", at: died ? deathAt(died - 1) + 1.8 : 4 });
+    if (relit) out.push({ s: "ship", at: died ? deathAt(died - 1) + 1.8 : 4 });
   } else if (next.phase === "over") {
     if (died) death(0.2);
     out.push({ s: "gulls", at: died ? 3.4 : 0.4 });
