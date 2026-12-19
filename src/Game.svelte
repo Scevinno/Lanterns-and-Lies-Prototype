@@ -6,6 +6,9 @@
   import DealReveal from "./DealReveal.svelte";
   import NightRoom from "./NightRoom.svelte";
   import { chime } from "./sound";
+  import { flipSpeaker, preloadSfx, sfx, sfxHere, sfxOn, stopSfx, type Live } from "./sfx";
+  import { cues, deathAt } from "./gameSounds";
+  import { chatRows } from "./chatlog";
   import RoleExtras from "./RoleExtras.svelte";
   import Roster from "./Roster.svelte";
   import Loading from "./Loading.svelte";
@@ -73,6 +76,27 @@
   $: unread = Math.max(0, visible.length - seen);
   $: chipLabel = inPerson && !showRole && phase !== "over" ? "Role" : view?.role;
 
+  // Game sounds (Nik, 19 Dec). Each phase change is compared with the one before it; the first look at a game is silent.
+  $: speaker = $sfxOn && $sfxHere;
+  let heard: any = null, dawnSeen = 0, ticked = -1, water: Live | null = null;
+  $: if (pub && pub.phaseNo !== heard?.phaseNo) { const was = heard; heard = pub; ticked = -1; if (was && phase === "dawn") dawnSeen = performance.now(); for (const c of cues(was, pub)) sfx(c.s, c); }
+  // The river at Night. In person it runs for the whole Night, so nobody hears who is tapping; online it fades after a while.
+  $: river(phase === "night" && !paused && speaker, inPerson);
+  function river(on: boolean, room: boolean) {
+    if (on && !water) water = sfx("water", { loop: true, fadeIn: 4, until: room ? undefined : 25 });
+    else if (!on && water) { water.stop(2.5); water = null; }
+  }
+  // A clock for the last ten seconds of a vote, one beat a second.
+  $: if (phase === "vote" && !paused && remaining > 0 && remaining <= 10 && remaining !== ticked) { ticked = remaining; sfx(remaining % 2 ? "tock" : "tick"); }
+  // The chat, grouped by Night, Dawn and Day. At dawn each death appears as its bell tolls; a chat opened later shows them at once.
+  $: rows = tab === "town" ? chatRows(visible) : visible.map((m) => ({ key: "m" + m.id, kind: "line" as const, m, tone: "" as const, nth: 0 }));
+  const waits = new Map<string, number>();
+  function wait(r: { key: string; tone: string; nth: number }) {
+    if (!waits.has(r.key)) waits.set(r.key, phase === "dawn" && dawnSeen && r.tone === "kill" ? Math.max(0, deathAt(r.nth) - (performance.now() - dawnSeen) / 1000) : 0);
+    return waits.get(r.key)!;
+  }
+  const shown = (k: string) => { waits.set(k, 0); if (chatEl) chatEl.scrollTop = chatEl.scrollHeight; };
+
   const say = (e: unknown) => { err = (e as Error).message; setTimeout(() => (err = ""), 3500); };
   async function act(a: string, b: Record<string, unknown> = {}) { busy = true; try { await call(a, { party: party.id, ...b }); await refresh(); } catch (e) { say(e); refresh().catch(() => {}); } busy = false; }
 
@@ -112,12 +136,13 @@
   }
   let t1: any, t2: any;
   onMount(async () => {
+    preloadSfx("bell", "snuff", "birds", "ship", "water", "horn", "knock", "tick", "tock", "light", "gulls");
     resubscribe(); await Promise.all([syncClock(), refresh()]); keepAwake();
     t1 = setInterval(tick, 250); t2 = setInterval(() => { if (document.visibilityState === "visible") refresh().catch(() => (online = false)); }, 10000);
     for (const ev of ["visibilitychange", "focus", "pageshow", "online"]) (ev === "visibilitychange" ? document : window).addEventListener(ev, wakeUp);
   });
   onDestroy(() => {
-    clearInterval(t1); clearInterval(t2); clearTimeout(hideTimer); if (channel) sb.removeChannel(channel); wake?.release?.();
+    stopSfx(); clearInterval(t1); clearInterval(t2); clearTimeout(hideTimer); if (channel) sb.removeChannel(channel); wake?.release?.();
     for (const ev of ["visibilitychange", "focus", "pageshow", "online"]) (ev === "visibilitychange" ? document : window).removeEventListener(ev, wakeUp);
   });
   let lastLen = 0;
@@ -181,6 +206,9 @@
     {:else}<button class="chip {inPerson && !showRole ? '' : FACTION_CLASS[view.faction]}" aria-label={inPerson && !showRole ? "Show my role" : "Hide my role"} on:click={() => (showRole = !showRole)}>{chipLabel}</button>{/if}
     {#if pub.setup}<button class="icon" aria-label="Roster for this game" on:click={() => (showRoster = true)}>Roster</button>{/if}
     {#if inPerson && phase !== "over"}<button class="icon" aria-label={paused ? "Resume the game" : "Pause the game"} disabled={busy} on:click={() => act(paused ? "resume" : "pause")}>{paused ? "▶" : "❚❚"}</button>{/if}
+    <button class="icon spk" aria-label={speaker ? "Turn game sounds off on this device" : "Play game sounds on this device"} on:click={() => flipSpeaker(party)}>
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />{#if speaker}<path d="M16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />{:else}<path d="M16.5 9.5l5 5M21.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />{/if}</svg>
+    </button>
     <span class="timer" class:low={remaining <= 10 && phase !== 'over' && !paused} role="timer">{phase === "over" ? "" : paused ? fmt(Math.ceil((pub.pausedLeft ?? 0) / 1000)) : fmt(remaining)}</span>
   </header>
   {#if !online}<p class="banner">Reconnecting. The game carries on without you.</p>{/if}
@@ -258,8 +286,11 @@
       </div>
     {/if}
     <div class="log" bind:this={chatEl} aria-live="polite">
-      {#each visible as m (m.id)}
-        <p class:narr={m.sender === "Narrator" && m.channel !== "private"} class:priv={m.channel === "private"}>{#if m.sender !== "Narrator"}<b>{m.sender}:</b> {/if}{@html summaryHtml(m.body)}</p>
+      <!-- Highlights (Nik, 19 Dec): headings per Night, Dawn and Day, deaths in their own box, and your results under them. -->
+      {#each rows as r (r.key)}
+        {#if r.kind === "head"}<h4 class="when"><span>{r.label}</span>{#if r.note}<small>{r.note}</small>{/if}</h4>
+        {:else if r.kind === "mine"}<div class="mine"><small>Only you</small>{#each r.ms as m (m.id)}<p>{@html summaryHtml(m.body)}</p>{/each}</div>
+        {:else}<p class:narr={r.m.sender === "Narrator" && r.m.channel !== "private"} class:priv={r.m.channel === "private"} class:kill={r.tone === "kill"} class:good={r.tone === "good"} class:late={wait(r) > 0} style={wait(r) > 0 ? `--wait:${wait(r)}s` : undefined} on:animationend={() => shown(r.key)}>{#if r.m.sender !== "Narrator"}<b>{r.m.sender}:</b> {/if}{@html summaryHtml(r.m.body)}</p>{/if}
       {/each}
     </div>
     {#if canType}

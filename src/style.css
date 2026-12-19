@@ -430,3 +430,22 @@ html.desk .sndbtn.floating { top:18px; right:28px; }
 .vol input[type=range] { flex:1; min-width:0; accent-color:var(--lamp); }
 .vol .pct { width:3.2em; text-align:right; }
 .vol.off { opacity:.55; }
+
+/* Phone bottom bar and Home (Nik, 19 Dec): screens keep clear of the bar, and it steps aside while you type. */
+body:has(.phonebar) main { padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
+body:has(.phonebar) .toast { bottom:calc(80px + env(safe-area-inset-bottom)); }
+body:has(input:focus:not([type=range]):not([type=checkbox])) .phonebar { display:none; }
+.home.phone .stack { padding-bottom:0; } .home.phone .stack p { margin:0; }
+.home.phone .running { display:flex; justify-content:space-between; align-items:center; gap:10px; text-align:left; border-color:var(--lamp); background:#3a2f15; }
+/* Chat highlights (Nik, 19 Dec) */
+.log .when { display:flex; align-items:baseline; gap:8px; margin:12px 0 6px; font-size:15px; font-weight:700; color:var(--lamp); } .log .when:first-child { margin-top:2px; }
+.log .when small { font-size:13px; font-weight:400; color:var(--dim); }
+.log .when::after { content:""; flex:1; min-width:16px; height:1px; background:var(--line); align-self:center; }
+.log p.kill { margin:0 0 6px; padding:7px 10px; border-left:3px solid var(--lamp); border-radius:0 7px 7px 0; background:rgba(237,230,214,.1); color:var(--text); font-weight:600; }
+.log p.good { margin:0 0 6px; padding:7px 10px; border-left:3px solid var(--line); border-radius:0 7px 7px 0; background:rgba(237,230,214,.05); color:var(--text); }
+.log .mine { margin:0 0 8px; padding:6px 10px 7px; border-left:3px solid #8fb0ea; border-radius:0 7px 7px 0; background:rgba(143,176,234,.12); color:#dbe6ff; }
+.log .mine small { display:block; font-size:13px; color:#9db8e8; } .log .mine p { margin:0 0 3px; } .log .mine p:last-child { margin:0; }
+.log p.late { overflow:hidden; animation:toll .5s ease-out var(--wait) both; }
+@keyframes toll { from { opacity:0; max-height:0; margin:0; padding-top:0; padding-bottom:0; } to { opacity:1; max-height:120px; } }
+@media (prefers-reduced-motion: reduce) { .log p.late { animation-duration:.01s; } }
+.icon.spk { display:inline-flex; align-items:center; justify-content:center; width:36px; padding:0; flex:none; }

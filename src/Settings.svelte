@@ -4,6 +4,8 @@
   import { call, sb } from "./api";
   import { prefs, canBuzz, buzz, pushState, pushOn, pushOff, pushSupported, needsHomeScreen } from "./prefs";
   import { musicOn, musicVol, startMusic } from "./music";
+  import { sfx, sfxOn, sfxVol } from "./sfx";
+  import { desk } from "./desk";
   export let onBack: () => void;
   export let onSignOut: () => void;
 
@@ -77,7 +79,7 @@
 
 <main class="narrow settings">
   {#if view === "list"}
-    <button class="link back" on:click={onBack}>Back</button>
+    {#if $desk}<button class="link back" on:click={onBack}>Back</button>{/if}
     <h1 class="ptitle">Settings</h1>
 
     <h3 class="group">Profile</h3>
@@ -90,7 +92,9 @@
 
     <h3 class="group">Sound</h3>
     <button class="line" role="switch" aria-checked={$musicOn} on:click={() => { musicOn.update((v) => !v); startMusic(); }}><span>Music<br /><span class="dim small">The Lobby Theme, on the menus and in the lobby. It fades out when a game starts.</span></span><span class="toggle" class:on={$musicOn}></span></button>
-    <label class="line static vol" class:off={!$musicOn}><span>Volume</span><input type="range" min="0" max="100" step="1" bind:value={$musicVol} on:input={() => { if (!$musicOn && $musicVol > 0) musicOn.set(true); startMusic(); }} aria-label="Music volume" /><span class="dim small pct">{$musicVol}%</span></label>
+    <label class="line static vol" class:off={!$musicOn}><span>Music volume</span><input type="range" min="0" max="100" step="1" bind:value={$musicVol} on:input={() => { if (!$musicOn && $musicVol > 0) musicOn.set(true); startMusic(); }} aria-label="Music volume" /><span class="dim small pct">{$musicVol}%</span></label>
+    <button class="line" role="switch" aria-checked={$sfxOn} on:click={() => { sfxOn.update((v) => !v); sfx("bell"); }}><span>Game sounds<br /><span class="dim small">Bells, cards and the river. In person, only the device that made the party plays them. To change that, tap the speaker at the top of the game.</span></span><span class="toggle" class:on={$sfxOn}></span></button>
+    <label class="line static vol" class:off={!$sfxOn}><span>Sound volume</span><input type="range" min="0" max="100" step="1" bind:value={$sfxVol} on:input={() => { if (!$sfxOn && $sfxVol > 0) sfxOn.set(true); }} on:change={() => sfx("ship")} aria-label="Game sound volume" /><span class="dim small pct">{$sfxVol}%</span></label>
 
     <h3 class="group">In the game</h3>
     <button class="line" role="switch" aria-checked={buzzOn} on:click={toggleBuzz}><span>Buzz on each phase{#if !canBuzz()}<br /><span class="dim small">This phone can't buzz.</span>{/if}</span><span class="toggle" class:on={buzzOn}></span></button>

@@ -13,6 +13,9 @@ export const prefs = {
   // Lobby music (Nik, 17 Dec): on by default at half volume; 0 to 100.
   get music() { return get("music", true); }, set music(v: boolean) { set("music", v); },
   get musicVol() { return getN("music-vol", 50); }, set musicVol(v: number) { setN("music-vol", v); },
+  // Game sounds (Nik, 19 Dec): bells, cards, the river. On by default.
+  get sfx() { return get("sfx", true); }, set sfx(v: boolean) { set("sfx", v); },
+  get sfxVol() { return getN("sfx-vol", 60); }, set sfxVol(v: number) { setN("sfx-vol", v); },
 };
 
 // Phones without a vibration motor (and every iPhone) simply ignore this.

@@ -3,6 +3,7 @@
   // bottom of the screen, shuffle top and bottom (the desktop splits left and right) and square into one deck.
   // The flip on the first game screen (DealReveal) then follows on from it.
   import { onDestroy, onMount } from "svelte";
+  import { sfx } from "./sfx";
   export let size: number;
   export let partyId: string;
   export let remaining: string;
@@ -24,6 +25,8 @@
     let order = els.filter(Boolean);
     const d = { x: vw / 2 - CW / 2, y: vh * 0.44 - CH / 2 };
     const stack = (ms: number, stagger = 0) => order.forEach((el, k) => { el.style.zIndex = String(k + 1); later(k * stagger, () => put(el, d.x, d.y - k * 0.7, k % 2 ? 0.6 : -0.6, ms)); });
+    // The sounds sit on the same clock: each riffle's last snap lands as the halves meet (19 Dec).
+    if (!reduce) { sfx("card-gather", { at: 0.1 }); [1300, 2800, 4300].forEach((t, i) => sfx(i === 1 ? "riffle-2" : "riffle-1", { at: Math.max(0, t - 240 + order.length * 40) / 1000, rate: i === 2 ? 1.06 : 1 })); sfx("deck-square", { at: 6.05 }); sfx("card-slide", { at: 7 }); }
     // 1. the cards rise from the bottom edge, fanned, into one pile
     order.forEach((el, k) => { el.style.zIndex = String(k + 1); put(el, d.x + (k - order.length / 2) * 14, vh + 40, (k - order.length / 2) * 4, 0); });
     order.forEach((el, k) => later(80 + k * 45, () => put(el, d.x + (Math.random() * 12 - 6), d.y - k * 0.7, Math.random() * 12 - 6, 650)));

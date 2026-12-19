@@ -48,7 +48,7 @@
 <main class="narrow guide" class:gshell={$desk}>
   {#if $desk}<GuideSide at={page} />{/if}
   <div class="gbody">
-  <button class="link back" on:click={back}>Back</button>
+  {#if page !== "guide"}<button class="link back" on:click={back}>Back</button>{/if}
   {#if page === "guide"}
     <h1 class="ptitle">Guide</h1>
     {#each ROWS as r}

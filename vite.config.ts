@@ -4,5 +4,5 @@ import { svelte, vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 export default defineConfig({
   base: "/",
   plugins: [svelte({ preprocess: vitePreprocess() })],
-  test: { include: ["shared/**/*.test.ts"] },
+  test: { include: ["shared/**/*.test.ts", "src/**/*.test.ts"] },
 } as any);

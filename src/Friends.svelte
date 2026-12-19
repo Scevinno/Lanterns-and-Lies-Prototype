@@ -3,7 +3,6 @@
   // Requests answer with small square tick and cross buttons on the right; Cancel hugs its word (Nik, 13 Nov).
   import { onMount } from "svelte";
   import { call } from "./api";
-  export let onBack: () => void;
   export let onJoin: (code: string) => void;
 
   type F = { name: string; username: string };
@@ -21,7 +20,6 @@
 </script>
 
 <main class="narrow">
-  <button class="link back" on:click={onBack}>Back</button>
   <h1 class="ptitle">Friends</h1>
   {#if !data}<p class="dim">Loading…</p>
   {:else}

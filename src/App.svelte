@@ -21,6 +21,8 @@
   import { desk } from "./desk";
   import SoundButton from "./SoundButton.svelte";
   import { setMusicScene } from "./music";
+  import { enterParty, leaveParty, preloadSfx, sfx } from "./sfx";
+  import PhoneBar from "./PhoneBar.svelte";
   const TOP: [string, string][] = [["play", "Play"], ["guide", "Guide"], ["friends", "Friends"], ["games", "My games"], ["settings", "Settings"]];
   const topOn = (r: string, at: string) => at === r || (r === "guide" && ["rules", "combat", "glossary", "term", "roles"].includes(at)) || (r === "play" && (at === "create" || at === "party"));
 
@@ -46,14 +48,17 @@
   let search = "", factionFilter = "All", openRole: Role | null = null, termId = "", cardScroll = 0, games: any[] = [];
   // Friends and invites (Nik, 12 Nov): the count on Home, and the invite list in a lobby.
   let invites = 0, requests = 0, friendList: { name: string; username: string }[] = [], showInvite = false, invited: string[] = [];
-  async function loadFriends() { try { const f = await call("friends"); invites = f.invites.length; requests = f.incoming.length; friendList = f.friends; } catch { /* offline */ } }
+  let known = -1; // invites seen so far; a new one knocks
+  async function loadFriends() { try { const f = await call("friends"); invites = f.invites.length; if (known >= 0 && invites > known) sfx("knock"); known = invites; requests = f.incoming.length; friendList = f.friends; } catch { /* offline */ } }
   async function inviteFriend(u: string) { try { await call("invite", { party: party.id, username: u }); invited = [...invited, u]; } catch (e) { fail(e); } }
 
   const fail = (e: unknown) => { err = (e as Error).message; setTimeout(() => (err = ""), 4000); };
   const go = (r: string) => { location.hash = "#/" + r; };
 
+  const GUIDES = ["guide", "rules", "combat", "glossary", "roles", "rosters"];
   async function route_() {
     const h = location.hash.replace(/^#\/?/, "") || "home";
+    if (ready && GUIDES.includes(h) && h !== route) sfx("page");
     if (h.startsWith("join/")) { pendingCode = h.slice(5).toUpperCase(); if (session) { await join(pendingCode); pendingCode = ""; } else route = "home"; return; }
     if (h.startsWith("party/")) { await openParty(h.slice(6)); return; }
     if (h === "rosters") { guideTab = "rosters"; openRole = null; route = "roles"; leaveChannel(); return; }
@@ -62,8 +67,8 @@
     // Coming back from a term page (dragged up from a role card) lands at the same place on the card.
     const fromTerm = route === "term"; route = h; leaveChannel();
     if (fromTerm && h === "roles" && openRole) { await svelteTick(); scrollTo(0, cardScroll); }
-    if (h === "games") loadGames();
-    if (h === "home" && session) loadFriends();
+    if (session && (h === "games" || (!$desk && (h === "home" || h === "play")))) loadGames();
+    if (session && (h === "home" || !$desk)) loadFriends();
   }
   const remember = async () => {
     try { localStorage.setItem("lnl-email", email); } catch { /* storage blocked */ }
@@ -126,7 +131,7 @@
   }
   const backToSignIn = () => { mode = "in"; otp = ""; note = ""; if (resetting) { resetting = false; sb.auth.signOut(); } };
   async function create() {
-    busy = true;
+    busy = true; sfx("light");
     try { const r = await call("createParty", { size, mode: evil, timers, inPerson }); go("party/" + r.id); } catch (e) { fail(e); }
     busy = false;
   }
@@ -135,14 +140,17 @@
     try { const r = await call("joinParty", { code: c }); go("party/" + r.id); } catch (e) { fail(e); go("play"); }
     busy = false;
   }
-  function leaveChannel() { if (chan) sb.removeChannel(chan); chan = null; clearInterval(clock); party = null; }
+  function leaveChannel() { if (chan) sb.removeChannel(chan); chan = null; clearInterval(clock); party = null; leaveParty(); }
   async function loadLobby(id: string) {
     const [{ data: p }, { data: pl }] = await Promise.all([sb.from("parties").select("*").eq("id", id).maybeSingle(), sb.from("party_players").select("*").eq("party_id", id).order("joined_at")]);
+    // A card lands as each player sits down: at once on phones, when the dealt card arrives on desktop.
+    if (p?.status === "lobby" && party?.id === id && players.length && (pl?.length ?? 0) > players.length) sfx("card-place", { at: $desk ? 0.7 : 0 });
     if (p) party = p; players = pl ?? [];
   }
   async function openParty(id: string) {
     leaveChannel(); route = "party"; await Promise.all([syncClock(), loadLobby(id)]);
     if (!party) { fail(new Error("You are not in that party.")); go("play"); return; }
+    enterParty(party, session.user.id); preloadSfx("card-place", "card-gather", "riffle-1", "riffle-2", "deck-square", "card-slide", "card-flip");
     showInvite = false; invited = []; loadFriends();
     const QRCode = (await import("qrcode")).default; // loaded only when a lobby opens
     qr = await QRCode.toDataURL(shareLink(party.code), { margin: 1, width: 360, color: { dark: "#14161C", light: "#EDE6D6" } });
@@ -173,10 +181,13 @@
   // Lobby music plays everywhere except inside a game (Nik, 17 Dec).
   $: setMusicScene(ready && !inGame);
   $: topbar = $desk && ready && session && route !== "home" && !inGame;
+  // The phone's bottom bar (Nik, 19 Dec): on every menu screen, never in a lobby or a game.
+  $: phonebar = !$desk && ready && session && !resetting && route !== "party";
+  $: running = games.find((g) => g.status === "playing" && !g.public_state?.winner);
   $: bg = !ready || !session || route === "home" || route === "play" ? "menu" : "nav";
 
   const onHash = () => route_();
-  let authSub: any;
+  let authSub: any, inviteTimer: any;
   onMount(async () => {
     // Roles come from the last visit at once, then refresh; the session check runs at the same time.
     try { const c = JSON.parse(localStorage.getItem("lnl-roles") ?? "null"); if (c?.length) { roles = c; setRoles(roles); } } catch { /* storage blocked */ }
@@ -186,9 +197,11 @@
     await route_();
     if (session && route === "home") loadFriends();
     window.addEventListener("hashchange", onHash);
+    // An invite shows on the bar whichever menu screen is open.
+    inviteTimer = setInterval(() => { if (session && !$desk && route !== "party" && document.visibilityState === "visible") loadFriends(); }, 60_000);
     authSub = sb.auth.onAuthStateChange(async (_e, s2) => { const was = session; session = s2; if (!was && s2) { await svelteTick(); route_(); } }).data.subscription;
   });
-  onDestroy(() => { window.removeEventListener("hashchange", onHash); authSub?.unsubscribe(); leaveChannel(); });
+  onDestroy(() => { clearInterval(inviteTimer); window.removeEventListener("hashchange", onHash); authSub?.unsubscribe(); leaveChannel(); });
 </script>
 
 {#if !inGame}<div class="backdrop {bg}" style="background-image:url({import.meta.env.BASE_URL}bg/{bg}{$desk ? "-wide" : ""}.webp)" aria-hidden="true"></div>{/if}
@@ -196,6 +209,7 @@
   <nav class="topbar" aria-label="Main"><button class="brand" on:click={() => go("home")}>Lanterns <span class="amp">&amp;</span> Lies</button><span class="grow"></span>{#each TOP as [r, l]}<button class="tb" class:on={topOn(r, route)} on:click={() => go(r)}>{l}</button>{/each}<span class="me dim">{session.user.user_metadata?.display_name ?? ""}</span><SoundButton /></nav>
 {:else if ready && !inGame}<SoundButton floating />
 {/if}
+{#if phonebar}<PhoneBar at={route} badge={invites + requests} onGo={go} />{/if}
 {#if !ready}
   <Loading />
 {:else if !session || resetting}
@@ -279,7 +293,7 @@
   </main>
 {:else if route === "party"}
   <Loading />
-{:else if route === "play"}
+{:else if route === "play" && $desk}
   <main class="narrow play">
     <button class="link back" on:click={() => go("home")}>Back</button>
     <h1 class="ptitle">Play</h1>
@@ -295,7 +309,7 @@
 {:else if route === "create"}
   <main class="narrow create">
     <div class="cform">
-    <button class="link back" on:click={() => go("play")}>Back</button>
+    <button class="link back" on:click={() => go($desk ? "play" : "home")}>Back</button>
     <h1 class="ptitle">Create private party</h1>
     <h3>Where are you playing?</h3>
     <div class="setting">
@@ -360,20 +374,32 @@
 {:else if route === "settings"}
   <Settings onBack={() => go("home")} onSignOut={() => go("home")} />
 {:else if route === "friends"}
-  <Friends onBack={() => go("home")} onJoin={(c) => join(c)} />
+  <Friends onJoin={(c) => join(c)} />
 {:else if route === "games"}
   <main class="narrow games">
-    <button class="link back" on:click={() => go("home")}>Back</button>
     <h1 class="ptitle">My games</h1>
     {#if !games.length}<p class="dim">No games yet.</p>{/if}
     <ul class="plain picker">{#each games as g}<li><button class:live={!g.public_state?.winner && g.status !== "lobby"} on:click={() => go("party/" + g.id)}><span>{g.public_state?.winner ? `${g.public_state.winner} won` : g.status === "lobby" ? "In the lobby" : "In progress"}</span><span class="dim small">{new Date(g.created_at).toLocaleDateString()} · {g.size} players</span></button></li>{/each}</ul>
+  </main>
+{:else if !$desk}
+  <!-- Phones (Nik, 19 Dec): the bar replaces the menu list, so Home is the Play screen: both kinds of game, and joining by code. -->
+  <main class="center narrow home phone">
+    <h1 class="mark">Lanterns<br /><span class="amp">&amp;</span> Lies</h1>
+    <div class="stack">
+      {#if running}<button class="wide running" on:click={() => go("party/" + running.id)}><span><b>Your game is still running</b><br /><span class="small">{running.size} players</span></span><b class="lamp">Return</b></button>{/if}
+      <button class="wide" disabled title="Public games come after private parties">Public game<br /><span class="dim small">15 players. Coming after private parties.</span></button>
+      <button class="go wide" on:click={() => go("create")}>Create private party<br /><span class="small">Get a code to share</span></button>
+      <form class="send" on:submit|preventDefault={() => join(code)}><input bind:value={code} maxlength="6" placeholder="Party code" aria-label="Party code" autocapitalize="characters" autocomplete="off" /><button class="go" disabled={busy || code.length < 6}>Join</button></form>
+      <p class="dim small tc">To join by QR, scan it with your phone's camera.</p>
+    </div>
+    {#if err}<p class="toast" role="alert">{err}</p>{/if}
   </main>
 {:else}
   <main class="center narrow home">
     <h1 class="mark">Lanterns<br /><span class="amp">&amp;</span> Lies</h1>
     <p class="dim tc">Signed in as {session.user.user_metadata?.display_name ?? session.user.email}</p>
     <div class="stack">
-      <button class="go wide" on:click={() => go("play")}>Play</button>
+      <button class="go wide" on:click={() => { sfx("light"); go("play"); }}>Play</button>
       <button class="wide" on:click={() => go("guide")}>Guide</button>
       <button class="wide" on:click={() => go("friends")}>Friends{#if invites + requests}<span class="badge" aria-label="{invites + requests} new">{invites + requests}</span>{/if}</button>
       <button class="wide" on:click={() => go("games")}>My games</button>

@@ -3,6 +3,7 @@
   // When the host presses Start, the cards gather, shuffle and square into one deck during the 10-second countdown.
   // The flip that shows your role plays on the game's first screen (DealReveal), because roles are dealt when the countdown ends.
   import { onDestroy, onMount } from "svelte";
+  import { sfx } from "./sfx";
   export let size: number;
   export let names: string[];
   export let starting = false;
@@ -44,6 +45,8 @@
     const stack = (ms: number, stagger = 0) => order.forEach((el, k) => { el.style.zIndex = String(k + 1); later(k * stagger, () => put(el, DECK.x, DECK.y - k * 0.7, k % 2 ? 0.6 : -0.6, ms)); });
     const lift = () => { const top = order[order.length - 1]; put(top, DECK.x, DECK.y - 30 - order.length * 0.7, 0, 500, "scale(1.06)"); };
     if (!animate || reduce) { stack(400); later(450, lift); return; }
+    // The sounds sit on the same clock: each riffle's last snap lands as the halves meet (19 Dec).
+    sfx("card-gather"); [1100, 2700, 4300].forEach((t, i) => sfx(i === 1 ? "riffle-2" : "riffle-1", { at: Math.max(0, t - 240 + order.length * 42) / 1000, rate: i === 2 ? 1.06 : 1 })); sfx("deck-square", { at: 6.15 }); sfx("card-slide", { at: 7.1 });
     // 1. gather into one pile
     order.forEach((el, k) => { el.style.zIndex = String(k + 1); later(k * 30, () => put(el, DECK.x + (Math.random() * 16 - 8), DECK.y - k * 0.7, Math.random() * 14 - 7, 650)); });
     // 2. three riffle shuffles

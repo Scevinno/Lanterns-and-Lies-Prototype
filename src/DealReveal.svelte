@@ -11,6 +11,7 @@
   import type { Role } from "./richtext";
   import { FACTION_CLASS } from "./api";
   import { SIMPLE } from "./simple";
+  import { sfx } from "./sfx";
   export let role: Role;
   export let wide = true;
   export let onDone: () => void;
@@ -34,7 +35,7 @@
   const timers: any[] = [];
   const at = (ms: number, fn: () => void) => timers.push(setTimeout(fn, reduce ? Math.min(ms, 300) : ms));
   onMount(() => {
-    at(150, () => { stage = 1; turns = 1; });
+    at(150, () => { stage = 1; turns = 1; sfx("card-flip", { at: reduce ? 0 : 0.45 }); });
     at(1300, () => (stage = 2));
     at(15000, close);
   });
