@@ -1,4 +1,4 @@
--- Notifications only when the game isn't on screen (Nik, 20 Dec 2026). NOT YET APPLIED: apply it when the release goes out.
+-- Notifications only when the game isn't on screen (Nik, 20 Dec 2026). Applied 20 Dec 2026.
 -- Each open page says "I'm on screen" every 10 seconds and "I'm gone" when it is hidden or closed. The game server skips
 -- the notification of anyone with a fresh row. The word of a page that crashed is worth nothing after 25 seconds.
 create table if not exists public.on_screen (
