@@ -21,7 +21,7 @@
   import { desk } from "./desk";
   import SoundButton from "./SoundButton.svelte";
   import { setMusicScene } from "./music";
-  import { enterParty, leaveParty, preloadSfx, sfx } from "./sfx";
+  import { enterParty, hush, leaveParty, navClick, preloadSfx, sfx } from "./sfx";
   import PhoneBar from "./PhoneBar.svelte";
   const TOP: [string, string][] = [["play", "Play"], ["guide", "Guide"], ["friends", "Friends"], ["games", "My games"], ["settings", "Settings"]];
   const topOn = (r: string, at: string) => at === r || (r === "guide" && ["rules", "combat", "glossary", "term", "roles"].includes(at)) || (r === "play" && (at === "create" || at === "party"));
@@ -49,16 +49,14 @@
   // Friends and invites (Nik, 12 Nov): the count on Home, and the invite list in a lobby.
   let invites = 0, requests = 0, friendList: { name: string; username: string }[] = [], showInvite = false, invited: string[] = [];
   let known = -1; // invites seen so far; a new one knocks
-  async function loadFriends() { try { const f = await call("friends"); invites = f.invites.length; if (known >= 0 && invites > known) sfx("knock"); known = invites; requests = f.incoming.length; friendList = f.friends; } catch { /* offline */ } }
+  async function loadFriends() { try { const f = await call("friends"); invites = f.invites.length; if (known >= 0 && invites > known && !$hush) sfx("knock"); known = invites; requests = f.incoming.length; friendList = f.friends; } catch { /* offline */ } }
   async function inviteFriend(u: string) { try { await call("invite", { party: party.id, username: u }); invited = [...invited, u]; } catch (e) { fail(e); } }
 
   const fail = (e: unknown) => { err = (e as Error).message; setTimeout(() => (err = ""), 4000); };
   const go = (r: string) => { location.hash = "#/" + r; };
 
-  const GUIDES = ["guide", "rules", "combat", "glossary", "roles", "rosters"];
   async function route_() {
     const h = location.hash.replace(/^#\/?/, "") || "home";
-    if (ready && GUIDES.includes(h) && h !== route) sfx("card-place", { vol: 0.6 });
     if (h.startsWith("join/")) { pendingCode = h.slice(5).toUpperCase(); if (session) { await join(pendingCode); pendingCode = ""; } else route = "home"; return; }
     if (h.startsWith("party/")) { await openParty(h.slice(6)); return; }
     if (h === "rosters") { guideTab = "rosters"; openRole = null; route = "roles"; leaveChannel(); return; }
@@ -131,7 +129,7 @@
   }
   const backToSignIn = () => { mode = "in"; otp = ""; note = ""; if (resetting) { resetting = false; sb.auth.signOut(); } };
   async function create() {
-    busy = true; sfx("card-place");
+    busy = true;
     try { const r = await call("createParty", { size, mode: evil, timers, inPerson }); go("party/" + r.id); } catch (e) { fail(e); }
     busy = false;
   }
@@ -148,7 +146,7 @@
     if (p) party = p; players = pl ?? [];
   }
   async function openParty(id: string) {
-    leaveChannel(); route = "party"; await Promise.all([syncClock(), loadLobby(id)]);
+    leaveChannel(); route = "party"; hush.set(false); await Promise.all([syncClock(), loadLobby(id)]);
     if (!party) { fail(new Error("You are not in that party.")); go("play"); return; }
     enterParty(party, session.user.id); preloadSfx("card-place", "card-gather", "riffle-1", "riffle-2", "riffle-3", "deck-square", "card-slide", "card-flip");
     showInvite = false; invited = []; loadFriends();
@@ -173,17 +171,20 @@
   async function loadGames() {
     const { data: mine } = await sb.from("party_players").select("party_id, parties!party_players_party_id_fkey(id, code, status, size, public_state, created_at, finished_at)").eq("user_id", session.user.id).order("joined_at", { ascending: false }).limit(30);
     games = (mine ?? []).map((m: any) => m.parties).filter(Boolean);
+    if (!games.some((g) => g.status === "playing" && g.public_state?.inPerson && !g.public_state.winner)) hush.set(false);
   }
 
   $: full = party && players.length === party.size;
   // Menu screens get the river port, list screens the quiet river. The game sets its own day or night picture.
   $: inGame = route === "party" && party && party.status !== "lobby" && party.status !== "starting";
-  // Lobby music plays everywhere except inside a game (Nik, 17 Dec).
-  $: setMusicScene(ready && !inGame);
+  // Lobby music plays everywhere except inside a game (Nik, 17 Dec), or on a phone that stepped out of an in-person one:
+  // music starting up in the room at Night would give that player away.
+  $: setMusicScene(ready && !inGame && !$hush);
   $: topbar = $desk && ready && session && route !== "home" && !inGame;
-  // The phone's bottom bar (Nik, 19 Dec): on every menu screen, never in a lobby or a game.
-  $: phonebar = !$desk && ready && session && !resetting && route !== "party";
-  $: running = games.find((g) => g.status === "playing" && !g.public_state?.winner);
+  // The phone's bottom bar (Nik, 19 Dec): on every menu screen, and in a party's lobby since 20 Dec. A game brings its own tabs.
+  $: phonebar = !$desk && ready && session && !resetting && !inGame;
+  // What Home offers to return to: a running game, or a party still filling up (made in the last three hours).
+  $: running = games.find((g) => g.status === "playing" && !g.public_state?.winner) ?? games.find((g) => ["lobby", "starting"].includes(g.status) && Date.now() - new Date(g.created_at).getTime() < 10_800_000);
   $: bg = !ready || !session || route === "home" || route === "play" ? "menu" : "nav";
 
   const onHash = () => route_();
@@ -193,17 +194,18 @@
     try { const c = JSON.parse(localStorage.getItem("lnl-roles") ?? "null"); if (c?.length) { roles = c; setRoles(roles); } } catch { /* storage blocked */ }
     const [{ data }, { data: { session: s } }] = await Promise.all([sb.from("roles").select("*").order("id"), sb.auth.getSession()]);
     if (data?.length) { roles = data as Role[]; setRoles(roles); try { localStorage.setItem("lnl-roles", JSON.stringify(data)); } catch { /* storage blocked */ } }
-    session = s; ready = true;
+    session = s; ready = true; preloadSfx("card-place");
     await route_();
     if (session && route === "home") loadFriends();
     window.addEventListener("hashchange", onHash);
     // An invite shows on the bar whichever menu screen is open.
-    inviteTimer = setInterval(() => { if (session && !$desk && route !== "party" && document.visibilityState === "visible") loadFriends(); }, 60_000);
+    inviteTimer = setInterval(() => { if (session && !$desk && !inGame && document.visibilityState === "visible") loadFriends(); }, 60_000);
     authSub = sb.auth.onAuthStateChange(async (_e, s2) => { const was = session; session = s2; if (!was && s2) { await svelteTick(); route_(); } }).data.subscription;
   });
   onDestroy(() => { clearInterval(inviteTimer); window.removeEventListener("hashchange", onHash); authSub?.unsubscribe(); leaveChannel(); });
 </script>
 
+<svelte:window on:click|capture={navClick} />
 {#if !inGame}<div class="backdrop {bg}" style="background-image:url({import.meta.env.BASE_URL}bg/{bg}{$desk ? "-wide" : ""}.webp)" aria-hidden="true"></div>{/if}
 {#if topbar}
   <nav class="topbar" aria-label="Main"><button class="brand" on:click={() => go("home")}>Lanterns <span class="amp">&amp;</span> Lies</button><span class="grow"></span>{#each TOP as [r, l]}<button class="tb" class:on={topOn(r, route)} on:click={() => go(r)}>{l}</button>{/each}<span class="me dim">{session.user.user_metadata?.display_name ?? ""}</span><SoundButton /></nav>
@@ -299,10 +301,10 @@
     <h1 class="ptitle">Play</h1>
     <div class="stack">
       <button class="wide" disabled title="Public games come after private parties">Public game<br /><span class="dim small">15 players. Coming after private parties.</span></button>
-      <button class="go wide" on:click={() => go("create")}>Create private party<br /><span class="small">Get a code to share</span></button>
+      <button class="go wide" data-click on:click={() => go("create")}>Create private party<br /><span class="small">Get a code to share</span></button>
     </div>
     <h3>Join a private party</h3>
-    <form class="send" on:submit|preventDefault={() => join(code)}><input bind:value={code} maxlength="6" placeholder="Party code" aria-label="Party code" autocapitalize="characters" autocomplete="off" /><button class="go" disabled={busy || code.length < 6}>Join</button></form>
+    <form class="send" on:submit|preventDefault={() => join(code)}><input bind:value={code} maxlength="6" placeholder="Party code" aria-label="Party code" autocapitalize="characters" autocomplete="off" /><button class="go" data-click disabled={busy || code.length < 6}>Join</button></form>
     <p class="dim small">To join by QR, scan it with your phone's camera.</p>
     {#if err}<p class="toast" role="alert">{err}</p>{/if}
   </main>
@@ -342,7 +344,7 @@
       {#if k === "night" && inPerson}<p class="dim small">Time to act, then 5 seconds to call the next name.</p>{/if}
       <div class="seg">{#each timerOptions(inPerson)[k] as v}<button class:on={timers[k] === v} on:click={() => (timers[k] = v)}>{timerLabel(v)}</button>{/each}</div>
     {/each}
-    <button class="go wide create-go" disabled={busy} on:click={create}>Create party</button>
+    <button class="go wide create-go" data-click disabled={busy} on:click={create}>Create party</button>
     </div>
     {#if $desk}<aside class="cside"><h2>Roster for {size}</h2><p class="dim small">Which kinds of role get dealt.</p><Roster size={size} mode={evil === "Syndicate" ? "Syndicate" : evil === "Mafia" ? "Mafia" : "Random"} /></aside>{/if}
     {#if err}<p class="toast" role="alert">{err}</p>{/if}
@@ -379,17 +381,17 @@
   <main class="narrow games">
     <h1 class="ptitle">My games</h1>
     {#if !games.length}<p class="dim">No games yet.</p>{/if}
-    <ul class="plain picker">{#each games as g}<li><button class:live={!g.public_state?.winner && g.status !== "lobby"} on:click={() => go("party/" + g.id)}><span>{g.public_state?.winner ? `${g.public_state.winner} won` : g.status === "lobby" ? "In the lobby" : "In progress"}</span><span class="dim small">{new Date(g.created_at).toLocaleDateString()} · {g.size} players</span></button></li>{/each}</ul>
+    <ul class="plain picker">{#each games as g}<li><button data-click class:live={!g.public_state?.winner && g.status !== "lobby"} on:click={() => go("party/" + g.id)}><span>{g.public_state?.winner ? `${g.public_state.winner} won` : g.status === "lobby" ? "In the lobby" : "In progress"}</span><span class="dim small">{new Date(g.created_at).toLocaleDateString()} · {g.size} players</span></button></li>{/each}</ul>
   </main>
 {:else if !$desk}
   <!-- Phones (Nik, 19 Dec): the bar replaces the menu list, so Home is the Play screen: both kinds of game, and joining by code. -->
   <main class="center narrow home phone">
     <h1 class="mark">Lanterns<br /><span class="amp">&amp;</span> Lies</h1>
     <div class="stack">
-      {#if running}<button class="wide running" on:click={() => go("party/" + running.id)}><span><b>Your game is still running</b><br /><span class="small">{running.size} players</span></span><b class="lamp">Return</b></button>{/if}
+      {#if running}<button class="wide running" data-click on:click={() => go("party/" + running.id)}><span><b>{running.status === "playing" ? "Your game is still running" : "Your party is waiting"}</b><br /><span class="small">{running.size} players</span></span><b class="lamp">Return</b></button>{/if}
       <button class="wide" disabled title="Public games come after private parties">Public game<br /><span class="dim small">15 players. Coming after private parties.</span></button>
-      <button class="go wide" on:click={() => go("create")}>Create private party<br /><span class="small">Get a code to share</span></button>
-      <form class="send" on:submit|preventDefault={() => join(code)}><input bind:value={code} maxlength="6" placeholder="Party code" aria-label="Party code" autocapitalize="characters" autocomplete="off" /><button class="go" disabled={busy || code.length < 6}>Join</button></form>
+      <button class="go wide" data-click on:click={() => go("create")}>Create private party<br /><span class="small">Get a code to share</span></button>
+      <form class="send" on:submit|preventDefault={() => join(code)}><input bind:value={code} maxlength="6" placeholder="Party code" aria-label="Party code" autocapitalize="characters" autocomplete="off" /><button class="go" data-click disabled={busy || code.length < 6}>Join</button></form>
       <p class="dim small tc">To join by QR, scan it with your phone's camera.</p>
     </div>
     {#if err}<p class="toast" role="alert">{err}</p>{/if}
@@ -399,11 +401,11 @@
     <h1 class="mark">Lanterns<br /><span class="amp">&amp;</span> Lies</h1>
     <p class="dim tc">Signed in as {session.user.user_metadata?.display_name ?? session.user.email}</p>
     <div class="stack">
-      <button class="go wide" on:click={() => { sfx("card-flip"); go("play"); }}>Play</button>
-      <button class="wide" on:click={() => go("guide")}>Guide</button>
-      <button class="wide" on:click={() => go("friends")}>Friends{#if invites + requests}<span class="badge" aria-label="{invites + requests} new">{invites + requests}</span>{/if}</button>
-      <button class="wide" on:click={() => go("games")}>My games</button>
-      <button class="wide weak" on:click={() => go("settings")}>Settings</button>
+      <button class="go wide" data-click on:click={() => go("play")}>Play</button>
+      <button class="wide" data-click on:click={() => go("guide")}>Guide</button>
+      <button class="wide" data-click on:click={() => go("friends")}>Friends{#if invites + requests}<span class="badge" aria-label="{invites + requests} new">{invites + requests}</span>{/if}</button>
+      <button class="wide" data-click on:click={() => go("games")}>My games</button>
+      <button class="wide weak" data-click on:click={() => go("settings")}>Settings</button>
     </div>
     <p class="dim small tc">Prototype</p>
   </main>

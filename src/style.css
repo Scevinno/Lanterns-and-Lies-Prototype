@@ -120,14 +120,6 @@ main.signin { max-width:360px; padding-left:20px; padding-right:20px; }
 /* Library: grey card like the old app, faction colour on the picture's outline only */
 .tile { border:none !important; background:rgba(255,255,255,.08); padding:6px 6px 10px; }
 .tile img { border-radius:8px; } /* the picture carries its own faction frame */
-/* Game layouts */
-.l-chat .panel { flex:0 0 auto; max-height:40%; }
-.l-chat .chat { flex:1 1 auto; }
-.l-select .panel, .l-role .panel { flex:1 1 auto; }
-.l-select .chat, .l-role .chat { display:none; }
-.l-split .panel { flex:1 1 50%; } .l-split .chat { flex:1 1 50%; }
-.chatpeek { min-height:40px; width:100%; background:rgba(20,22,28,.85); font-size:14px; }
-.who summary { min-height:36px; padding:6px 2px; color:var(--text); }
 
 /* Password field with a show/hide eye */
 .pw { position:relative; display:block; } .pw input { padding-right:48px; }
@@ -135,13 +127,11 @@ main.signin { max-width:360px; padding-left:20px; padding-right:20px; }
 .eye:hover { color:var(--text); }
 .otp { font-size:24px; letter-spacing:.3em; text-align:center; }
 
-/* Role view: allies stand out, Back sits centred below with space */
+/* Role view: allies stand out */
 .side { margin-top:18px; padding:12px 14px; background:rgba(20,22,28,.7); border:1px solid var(--line); border-radius:10px; }
 .side h3 { font-family:"Almendra",Georgia,serif; font-size:20px; margin:0 0 8px; }
 .side li { display:flex; justify-content:space-between; gap:10px; font-size:18px; padding:6px 0; border-bottom:1px solid var(--line); } .side li:last-child { border-bottom:none; }
 .side li span { font-family:"Alegreya SC",Georgia,serif; font-weight:700; }
-.overbar { flex:0 0 auto; margin-top:16px; padding:12px 0 calc(4px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); }
-.backgame { display:block; margin:24px auto 8px; min-width:200px; }
 
 /* Home: a bigger title; Sign out quieter than the rest */
 .home .mark { font-size:58px; }
@@ -381,8 +371,7 @@ html.desk .game .panel { grid-area:panel; background:rgba(14,18,28,.84); border:
 html.desk .game .picker { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; }
 html.desk .game .picker li { margin:0; }
 html.desk .game .chat { grid-area:chat; display:flex !important; border:1px solid rgba(160,180,215,.16); border-radius:14px; padding:12px; background:rgba(14,18,28,.84); }
-html.desk .game .chatpeek { display:none; }
-html.desk .game .overbar, html.desk .game .skip { grid-area:foot; }
+html.desk .game .skip { grid-area:foot; }
 html.desk .game .banner { position:fixed; top:12px; left:50%; transform:translateX(-50%); z-index:6; }
 html.desk .game .rolecard img { max-width:240px; }
 /* Game screen v2 (Nik, 14 Nov): act from the list on the left, chat in the middle, your role on the right. */
@@ -449,3 +438,25 @@ body:has(input:focus:not([type=range]):not([type=checkbox])) .phonebar { display
 @keyframes toll { from { opacity:0; max-height:0; margin:0; padding-top:0; padding-bottom:0; } to { opacity:1; max-height:120px; } }
 @media (prefers-reduced-motion: reduce) { .log p.late { animation-duration:.01s; } }
 .icon.spk { display:inline-flex; align-items:center; justify-content:center; width:36px; padding:0; flex:none; }
+/* The game on phones (Nik, 20 Dec): the page itself never scrolls. From the top: the locked header, one line about the
+   phase, the open tab, the bottom bar. Only the middle of a tab moves; in the chat, only the messages. */
+main.game.phone { position:fixed; inset:0; width:100%; height:auto; min-height:0; gap:0; overflow:hidden; padding:env(safe-area-inset-top) calc(12px + env(safe-area-inset-right)) calc(65px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+body:has(input:focus:not([type=range]):not([type=checkbox])) main.game.phone { padding-bottom:env(safe-area-inset-bottom); }
+main.game.phone.kb { top:var(--kt); bottom:auto; height:var(--kh); padding-bottom:0; } /* the part of the screen above the keyboard */
+.ptop { flex:none; display:flex; align-items:center; gap:10px; min-height:60px; padding:6px 0; border-bottom:1px solid var(--line); }
+.ptop .ph { flex:1; min-width:0; line-height:1.2; } .ptop .ph span { display:block; } .game .ptop .ptitle { margin:0; text-align:left; font-size:22px; }
+.ptop .icon { flex:none; width:44px; min-height:44px; padding:0; } .ptop .timer { flex:none; min-width:58px; font-size:26px; }
+.phone .banner { flex:none; margin:8px 0 0; }
+.strip { flex:none; margin:0; padding:8px 2px; border-bottom:1px solid var(--line); font-size:15px; }
+.phone .panel { flex:1 1 auto; padding:10px 2px 24px; overscroll-behavior:contain; }
+.phone .phead { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; } .phead h2 { margin:0; } .phead h2 .small { font-family:"Source Sans 3",system-ui,sans-serif; font-weight:400; }
+.phone .dot { display:inline-block; width:9px; height:9px; margin-right:10px; border-radius:50%; background:var(--lamp); box-shadow:0 0 8px var(--lamp); vertical-align:1px; } .phone .dot.out { background:#333a4a; box-shadow:none; }
+.phone .roster li { padding:9px 2px; }
+.phone summary { min-height:44px; padding:10px 2px; }
+.phone .chat { position:relative; flex:1 1 auto; border-top:none; padding:8px 0; }
+.phone .tabs button, .phone .segf button, .phone .selwrap select { min-height:44px; }
+.phone .log { overscroll-behavior:contain; }
+.phone .chat .send { margin-top:8px; }
+.newer { align-self:center; flex:none; min-height:44px; margin-top:8px; padding:4px 18px; border-color:var(--lamp); border-radius:22px; color:var(--lamp); font-size:14px; }
+main.game.phone .toast { position:absolute; top:calc(68px + env(safe-area-inset-top)); bottom:auto; z-index:9; } /* clear of the typing box */
+main.game.phone .vpop { position:absolute; }

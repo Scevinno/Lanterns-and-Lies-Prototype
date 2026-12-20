@@ -1,3 +1,8 @@
+<script context="module" lang="ts">
+  // The last message read in each chat of a game, kept while the page is open, so a look at the lobby loses no new ones.
+  const readBy = new Map<string, Record<string, number>>();
+</script>
+
 <script lang="ts">
   import { afterUpdate, onDestroy, onMount, tick as svelteTick } from "svelte";
   import { call, fmt, serverNow, sb, syncClock, FACTION_CLASS } from "./api";
@@ -6,7 +11,7 @@
   import DealReveal from "./DealReveal.svelte";
   import NightRoom from "./NightRoom.svelte";
   import { chime } from "./sound";
-  import { flipSpeaker, preloadSfx, sfx, sfxHere, sfxOn, stopSfx, type Live } from "./sfx";
+  import { flipSpeaker, hush, preloadSfx, sfx, sfxHere, sfxOn, stopSfx, type Live } from "./sfx";
   import { cues, deathAt } from "./gameSounds";
   import { chatRows } from "./chatlog";
   import RoleExtras from "./RoleExtras.svelte";
@@ -15,6 +20,9 @@
   import Library from "./Library.svelte";
   import { buzz, prefs } from "./prefs";
   import { desk } from "./desk";
+  import { keyboard } from "./keyboard";
+  import PhoneBar from "./PhoneBar.svelte";
+  import Settings from "./Settings.svelte";
 
   export let party: any;
   export let onHome: () => void;
@@ -26,9 +34,11 @@
   let sheetEl: HTMLDivElement | null = null, sheetScroll = 0;
   const closeLibRole = async () => { libRole = null; await svelteTick(); if (sheetEl) sheetEl.scrollTop = sheetScroll; };
   const closeRoster = () => { showRoster = false; rosterView = "roster"; libRole = null; };
-  let showRoster = false, leaving = false, decoy = "", hideTimer: any = null, chatOpen = false, seen = 0;
-  // Game over (Nik, 8 Nov): the players or the chat fill the screen, one at a time, with Home on both.
-  let overTab: "players" | "chat" = "players";
+  let showRoster = false, leaving = false, decoy = "";
+  // Phones (Nik, 20 Dec): the bottom bar for the whole game. `picked` is the tab you tapped; a new phase clears it, and
+  // `auto` is the tab that phase needs: the vote, your night choice, your role, or the chat. So in person, your role
+  // shows only while its tab is open: another tab or a new phase hides it again.
+  let picked = "", sidePicked = false;
   $: pub = party.public_state;
   $: phase = pub?.phase;
   $: me = view && pub?.players.find((p: any) => p.id === view.player_id);
@@ -52,7 +62,7 @@
   const dealKey = "lnl-deal:" + party.id;
   let dealing = false;
   $: if (phase === "reveal" && myRole && !dealing) { try { if (sessionStorage.getItem(dealKey) === "1") { sessionStorage.setItem(dealKey, "done"); dealing = true; } } catch { /* private mode */ } }
-  $: if (pub && pub.phaseNo !== lastPhase) { if (lastPhase) buzz(); lastPhase = pub.phaseNo; picks = []; touched = false; decoy = ""; chatOpen = false; tab = phase === "night" && view?.channels?.faction ? "faction" : tab === "faction" ? "town" : tab; if (phase === "reveal") showRole = true; else if (showRole && phase !== "reveal") showRole = false; }
+  $: if (pub && pub.phaseNo !== lastPhase) { if (lastPhase) buzz(); lastPhase = pub.phaseNo; picks = []; touched = false; decoy = ""; picked = picked === "settings" && ["dawn", "discussion", "dusk"].includes(phase) ? picked : ""; sidePicked = false; tab = phase === "night" && view?.channels?.faction ? "faction" : tab === "faction" ? "town" : tab; if (phase === "reveal") showRole = true; else if (showRole && phase !== "reveal") showRole = false; }
   $: if (view?.action && phase === "night" && !touched && !picks.length) picks = [...(view.action.targets ?? []), ...(view.action.second ?? [])];
   // Night choices (Nik, 14 Nov): one list for every ability. Each pick fills the first open slot that accepts that player;
   // two picks show in two colours with the slot's name. Tap a pick to clear it, then tap someone else.
@@ -62,18 +72,31 @@
   $: pool = slots.flatMap((sl: any) => sl.options).filter((o: any, i: number, a: any[]) => a.findIndex((x) => x.id === o.id) === i);
   $: slotOf = (id: string) => picks.indexOf(id);
   $: canTake = (id: string) => slotOf(id) >= 0 || slots.length === 1 || slots.some((sl: any, k: number) => !picks[k] && sl.options.some((o: any) => o.id === id));
-  $: visible = messages.filter((m) => (tab === "town" ? m.channel === "town" || m.channel === "private" : tab === "dead" ? m.channel === "dead" : m.channel === view?.faction));
+  const inChat = (m: any, c: string, side: string) => (c === "town" ? m.channel === "town" || m.channel === "private" : m.channel === (c === "dead" ? "dead" : side));
+  $: visible = messages.filter((m) => inChat(m, tab, view?.faction));
   $: chatChannel = tab === "town" ? "town" : tab === "dead" ? "dead" : "faction";
   $: canType = view?.channels?.[chatChannel] || (phase === "over" && tab === "town");
   $: isEvil = view && (view.faction === "Mafia" || view.faction === "Syndicate");
   $: isDead = view && !view.alive;
   $: inPerson = !!pub?.inPerson;
   $: paused = !!pub?.paused;
-  // In person, your role hides itself again after a few seconds, so nobody reads it over your shoulder.
-  // Chat fills the screen; it steps aside while you vote or judge, and shares the screen at night if you have a night chat.
-  $: layout = showRole ? "role" : phase === "over" ? (overTab === "chat" ? "chat" : "select") : chatOpen || isDead ? "chat" : phase === "vote" ? "select" : phase === "night" ? (view?.channels?.faction || (isEvil && view?.role === "Kingpin") ? "split" : "select") : "chat";
-  $: if (layout !== "select") seen = visible.length;
-  $: unread = Math.max(0, visible.length - seen);
+  $: auto = phase === "over" || phase === "vote" ? "players" : phase === "reveal" ? "role" : isDead ? "chat" : phase === "night" && (view?.prompt || inPerson || !isEvil) ? "players" : "chat";
+  $: at = picked || auto;
+  $: out = (pub?.players ?? []).filter((p: any) => !p.alive);
+  // At Night an evil player's Chat tab opens on their own side's chat, the Kingpin's too, who can only read it.
+  $: if (!$desk && phase === "night" && isEvil && !isDead && !sidePicked) tab = "faction";
+  // New messages in each chat this player can open right now. Their own lines never count.
+  const read = readBy.get(party.id) ?? {};
+  $: chats = ["town", ...(isEvil && phase === "night" ? ["faction"] : []), ...(isDead && !inPerson ? ["dead"] : [])];
+  $: if (!$desk && at === "chat" && visible.length) read[tab] = Math.max(read[tab] ?? 0, visible[visible.length - 1].id);
+  $: fresh = Object.fromEntries(chats.map((c) => [c, messages.filter((m) => m.id > (read[c] ?? 0) && m.sender !== me?.name && inChat(m, c, view?.faction)).length]));
+  $: unread = Object.values(fresh).reduce((a, n) => a + n, 0);
+  // A tab that waits for you gets a dot. In person every turn has one, so it never tells who has an ability.
+  $: todo = { players: phase === "vote" ? !!view?.canVote && !view.myVote : phase === "night" && !isDead && (inPerson || (!!view?.prompt && !view.action)),
+    chat: phase === "defence" ? !inPerson && pub.accused === view?.player_id : phase === "verdict" && !!view?.canVerdict && !view.myVerdict };
+  function goTab(t: string) { if (t !== "lobby") picked = t; else if (phase === "over") onHome(); else leaving = true; }
+  // No clicks from anyone's taps in an in-person Night. On phones it stays quiet on the menus too, until that game is over.
+  $: hush.set(inPerson && (phase === "night" || phase === "eyes"));
   $: chipLabel = inPerson && !showRole && phase !== "over" ? "Role" : view?.role;
 
   // Game sounds (Nik, 19 Dec). Each phase change is compared with the one before it; the first look at a game is silent.
@@ -95,7 +118,8 @@
     if (!waits.has(r.key)) waits.set(r.key, phase === "dawn" && dawnSeen && r.tone === "kill" ? Math.max(0, deathAt(r.nth) - (performance.now() - dawnSeen) / 1000) : 0);
     return waits.get(r.key)!;
   }
-  const shown = (k: string) => { waits.set(k, 0); if (chatEl) chatEl.scrollTop = chatEl.scrollHeight; };
+  const shown = (k: string) => { waits.set(k, 0); if (chatEl && ($desk || stick)) toEnd(); };
+  $: if (!$desk && at !== "chat") waits.clear(); // opened again mid-dawn, the bells are timed afresh
 
   const say = (e: unknown) => { err = (e as Error).message; setTimeout(() => (err = ""), 3500); };
   async function act(a: string, b: Record<string, unknown> = {}) { busy = true; try { await call(a, { party: party.id, ...b }); await refresh(); } catch (e) { say(e); refresh().catch(() => {}); } busy = false; }
@@ -108,7 +132,7 @@
     ]);
     if (p) party = p;
     if (v) view = { ...v.view, player_id: v.player_id };
-    if (me2) messages = me2;
+    if (me2) { if (!readBy.has(party.id)) { for (const c of ["town", "faction", "dead"]) read[c] = me2[me2.length - 1]?.id ?? 0; readBy.set(party.id, read); } messages = me2; }
     online = true;
   }
 
@@ -136,17 +160,29 @@
   }
   let t1: any, t2: any;
   onMount(async () => {
-    preloadSfx("bell", "snuff", "birds", "ship", "water", "horn", "knock", "tick", "tock", "gulls");
+    preloadSfx("bell", "snuff", "birds", "ship", "water", "horn", "knock", "tick", "tock", "gulls", "card-place");
     resubscribe(); await Promise.all([syncClock(), refresh()]); keepAwake();
     t1 = setInterval(tick, 250); t2 = setInterval(() => { if (document.visibilityState === "visible") refresh().catch(() => (online = false)); }, 10000);
     for (const ev of ["visibilitychange", "focus", "pageshow", "online"]) (ev === "visibilitychange" ? document : window).addEventListener(ev, wakeUp);
   });
   onDestroy(() => {
-    stopSfx(); clearInterval(t1); clearInterval(t2); clearTimeout(hideTimer); if (channel) sb.removeChannel(channel); wake?.release?.();
+    stopSfx(); hush.set(!$desk && inPerson && phase !== "over"); clearInterval(t1); clearInterval(t2); if (channel) sb.removeChannel(channel); wake?.release?.();
     for (const ev of ["visibilitychange", "focus", "pageshow", "online"]) (ev === "visibilitychange" ? document : window).removeEventListener(ev, wakeUp);
   });
-  let lastLen = 0;
-  afterUpdate(() => { if (chatEl && visible.length !== lastLen) { lastLen = visible.length; chatEl.scrollTop = chatEl.scrollHeight; } });
+  // The chat follows new messages. On phones, someone reading further up stays where they are (Nik, 20 Dec) and a button
+  // counts what came in below; their own message always takes them down to it.
+  let lastLen = -1, lastTab = "", stick = true, below = 0, logH = 0;
+  const toEnd = () => { chatEl.scrollTop = chatEl.scrollHeight; stick = true; below = 0; };
+  const onLog = () => { if (chatEl.clientHeight !== logH) return; /* the box changed size; nobody scrolled */ stick = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 60; if (stick) below = 0; };
+  afterUpdate(() => {
+    if (!chatEl) { lastLen = -1; return; }
+    if (visible.length === lastLen && tab === lastTab) return;
+    const came = tab === lastTab && lastLen >= 0 ? visible.slice(lastLen) : null; lastLen = visible.length; lastTab = tab;
+    if ($desk || !came || stick || came.some((m) => m.sender === me?.name)) toEnd(); else below += came.length;
+  });
+  // The keyboard opening makes the chat shorter; the newest line stays in view.
+  function follow(el: HTMLElement) { const ro = new ResizeObserver(() => { logH = el.clientHeight; if (!$desk && stick) el.scrollTop = el.scrollHeight; }); ro.observe(el); return { destroy: () => ro.disconnect() }; }
+  const putAway = () => { if (!$desk) (document.activeElement as HTMLElement | null)?.blur?.(); };
 
   async function send() { const body = draft.trim(); if (!body) return; draft = ""; try { await call("chat", { party: party.id, channel: chatChannel, body }); } catch (e) { say(e); draft = body; } }
   function tap(id: string) {
@@ -171,7 +207,7 @@
 <div class="backdrop {phase === 'night' || phase === 'eyes' ? 'night' : 'day'}" style="background-image:url({import.meta.env.BASE_URL}bg/{phase === 'night' || phase === 'eyes' ? 'night' : 'day'}{$desk ? '-wide' : ''}.webp)" aria-hidden="true"></div>
 {#if roomDark}<NightRoom {phase} {pub} {view} {remaining} {busy} {paused} {calling} {upNext} onEyes={() => act("eyes")} onResume={() => act("resume")} />{/if}
 {#if dealing && myRole && phase === "reveal"}<DealReveal role={myRole} wide={$desk} onDone={() => (dealing = false)} />{/if}
-<main class="game l-{$desk ? 'desk' : layout}" inert={roomDark}>
+<main class="game" class:phone={!$desk} class:kb={!$desk && $keyboard} style={!$desk && $keyboard ? `--kt:${$keyboard.top}px;--kh:${$keyboard.height}px` : undefined} inert={roomDark}>
   {#if $desk}
     <!-- Desktop (Nik, 14 Nov): the town list is also where you act. Vote, Condemn and night picks sit next to each name. -->
     <aside class="plist" aria-label="Players">
@@ -199,23 +235,41 @@
   {/if}
   <!-- Desktop (Nik, 15 Nov): the logo in the top left always takes you home; while the game is running it asks first. -->
   {#if $desk}<button class="brand gbrand" aria-label="Home" on:click={() => (phase === "over" ? onHome() : (leaving = true))}>Lanterns <span class="amp">&amp;</span> Lies</button>{/if}
+  {#if $desk}
   <header class="bar">
     <span class="dim">{period}</span>
     <!-- After the game (Nik, 15 Nov): your role stays shown and can no longer be hidden. -->
     {#if phase === "over"}<span class="chip {FACTION_CLASS[view.faction]}">{view.role}</span>
     {:else}<button class="chip {inPerson && !showRole ? '' : FACTION_CLASS[view.faction]}" aria-label={inPerson && !showRole ? "Show my role" : "Hide my role"} on:click={() => (showRole = !showRole)}>{chipLabel}</button>{/if}
-    {#if pub.setup}<button class="icon" aria-label="Roster for this game" on:click={() => (showRoster = true)}>Roster</button>{/if}
+    {#if pub.setup}<button class="icon" aria-label="Roster for this game" data-click on:click={() => (showRoster = true)}>Roster</button>{/if}
     {#if inPerson && phase !== "over"}<button class="icon" aria-label={paused ? "Resume the game" : "Pause the game"} disabled={busy} on:click={() => act(paused ? "resume" : "pause")}>{paused ? "▶" : "❚❚"}</button>{/if}
     <button class="icon spk" aria-label={speaker ? "Turn game sounds off on this device" : "Play game sounds on this device"} on:click={() => flipSpeaker(party)}>
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />{#if speaker}<path d="M16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />{:else}<path d="M16.5 9.5l5 5M21.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />{/if}</svg>
     </button>
     <span class="timer" class:low={remaining <= 10 && phase !== 'over' && !paused} role="timer">{phase === "over" ? "" : paused ? fmt(Math.ceil((pub.pausedLeft ?? 0) / 1000)) : fmt(remaining)}</span>
   </header>
+  {:else}
+    <!-- Phones (Nik, 20 Dec): the phase, the timer and pause stay put on every tab; everything else is on the bottom bar. -->
+    <header class="ptop">
+      <div class="ph"><span class="dim small">{period}</span><h1 class="ptitle">{title(phase)}</h1></div>
+      {#if phase !== "over"}
+        {#if inPerson}<button class="icon" aria-label={paused ? "Resume the game" : "Pause the game"} disabled={busy} on:click={() => act(paused ? "resume" : "pause")}>{paused ? "▶" : "❚❚"}</button>{/if}
+        <span class="timer" class:low={remaining <= 10 && !paused} role="timer">{paused ? fmt(Math.ceil((pub.pausedLeft ?? 0) / 1000)) : fmt(remaining)}</span>
+      {/if}
+    </header>
+  {/if}
   {#if !online}<p class="banner">Reconnecting. The game carries on without you.</p>{/if}
-  <h1 class="ptitle">{title(phase)}</h1>
+  {#if $desk}<h1 class="ptitle">{title(phase)}</h1>
+  {:else if at === "chat" || at === "players"}
+    {#if isDead && phase !== "over"}<p class="strip">Your lantern is out. {inPerson ? "Stay quiet and watch the town." : "You can read the town and talk with the dead."}</p>
+    {:else if phase === "vote"}<p class="strip">{view.canVote ? `Trial ${pub.trial} of ${pub.maxTrials}. ${pub.needed} votes needed.` : "You cannot vote today."}</p>
+    {:else if phase === "defence"}<p class="strip"><b>{nameOf(pub.accused)}</b> {pub.accused === view.player_id ? "(you)" : ""} is on trial. {pub.accused === view.player_id ? "Only you can type. Make your case." : "Only the accused can type."}</p>
+    {:else if phase === "verdict"}<p class="strip"><b>{nameOf(pub.accused)}</b> is on trial. {view.canVerdict ? "Give your verdict." : "The town decides."}</p>
+    {:else if phase === "dawn"}<p class="strip">The sun comes up over the river.</p>{/if}
+  {/if}
 
+  {#if $desk}
   <section class="panel">
-    {#if $desk}
       {#if phase === "over"}<p class="dim">Every role is shown on the left.</p>
       {:else if isDead}<p class="dim">Your lantern is out. {inPerson ? "Stay quiet and watch the town." : "You can read the town and talk with the dead."}</p>
       {:else if phase === "reveal"}<p class="dim">Read your role on the right. Night 1 is coming.</p>
@@ -230,30 +284,19 @@
         {:else}<p class="dim">You have nothing to do tonight.</p>{/if}
       {:else if phase === "dawn"}<p class="dim">The sun comes up over the river.</p>
       {:else}<p class="dim">Talk it through. {living.length} lanterns still burn.</p>{/if}
-    {:else if chatOpen}
-      <button class="ghost wide" on:click={() => (chatOpen = false)}>Back to {phase === "night" ? "your choice" : phase === "verdict" ? "the verdict" : "voting"}</button>
-    {:else if showRole && myRole}
-      <RoleCard role={myRole} guideLinks={false} />
-      <RoleExtras {view} />
-      {#if phase !== "reveal"}<button class="ghost backgame" on:click={() => (showRole = false)}>Back to the game</button>{/if}
-    {:else if phase === "over"}
-      {#if overTab === "players"}
-        <ul class="plain roster">{#each pub.players as p}<li class:gone={!p.alive}><span>{p.name}{#if p.won}<b class="lamp won">won</b>{/if}</span><span class={FACTION_CLASS[roleByName(p.finalRole)?.faction ?? ""]}>{p.finalRole}</span></li>{/each}</ul>
-      {/if}
-    {:else if isDead}
-      <p class="dim">Your lantern is out. {inPerson ? "Stay quiet and watch the town." : "You can read the town and talk with the dead."}</p>
-    {:else if phase === "vote"}
-      {#if view.canVote}<p class="dim">Trial {pub.trial} of {pub.maxTrials}. {pub.needed} votes needed.</p>{:else}<p class="dim">You cannot vote today.</p>{/if}
+    {#if view.canReveal && !showRole}<button class="ghost" disabled={busy} on:click={() => act("reveal")}>Reveal yourself as the {view.role}</button>{/if}
+  </section>
+  {:else if at === "players"}
+  <section class="panel">
+    <div class="phead"><h2>Players <span class="dim small">{living.length} alive</span></h2>{#if pub.setup}<button class="ghost" data-click on:click={() => (showRoster = true)}>Roster</button>{/if}</div>
+    {#if phase === "over"}
+      <ul class="plain roster">{#each pub.players as p}<li class:gone={!p.alive}><span>{p.name}{#if p.won}<b class="lamp won">won</b>{/if}</span><span class={FACTION_CLASS[roleByName(p.finalRole)?.faction ?? ""]}>{p.finalRole}</span></li>{/each}</ul>
+    {:else if phase === "vote" && !isDead}
       <ul class="plain picker">{#each living as p}
         <li><button class:sel={view.myVote === p.id} disabled={busy || !view.canVote || p.shipped || p.id === view.player_id} on:click={() => act("vote", { target: view.myVote === p.id ? null : p.id })}><span>{p.name}{#if p.id === view.player_id}<span class="dim tag">(you)</span>{/if}{#if p.revealedRole || p.finalRole}<span class="dim tag">{p.revealedRole ?? p.finalRole}</span>{/if}{#if p.shipped}<span class="dim tag">sent away</span>{/if}</span><span class="count">{pub.tally[p.id] ?? 0}</span></button></li>
       {/each}</ul>
-      {#if view.canCondemn}<details><summary>Condemn a player</summary><ul class="plain picker">{#each living as p}{#if p.id !== view.player_id}<li><button on:click={() => act("condemn", { target: p.id })}>{p.name}</button></li>{/if}{/each}</ul></details>{/if}
-    {:else if phase === "defence"}
-      <p class="big">{nameOf(pub.accused)} {pub.accused === view.player_id ? "(you)" : ""} is on trial.</p><p class="dim">{pub.accused === view.player_id ? "Only you can type. Make your case." : "Only the accused can type."}</p>
-    {:else if phase === "verdict"}
-      <p class="big">{nameOf(pub.accused)} is on trial.</p>
-      {#if !view.canVerdict}<p class="dim">The town decides.</p>{/if}
-    {:else if phase === "night"}
+      {#if view.canCondemn}<details><summary>Condemn a player</summary><ul class="plain picker">{#each living as p}{#if p.id !== view.player_id}<li><button disabled={busy} on:click={() => act("condemn", { target: p.id })}>{p.name}</button></li>{/if}{/each}</ul></details>{/if}
+    {:else if phase === "night" && !isDead && (view.prompt || inPerson)}
       {#if view.prompt}
         <p>{view.prompt.label}</p>
         {#if view.prompt.toggle}
@@ -261,31 +304,51 @@
         {:else}
           {#if slots.length > 1}<div class="legend">{#each slots as sl, k}<span class="lg s{k}">{sl.label}</span>{/each}</div>{/if}
           {#if view.commanded && nPrimary === 1}<p class="dim small">The Kingpin commands a second target: choose two names.</p>{/if}
-          <ul class="plain picker">{#each pool as o}{@const at = slotOf(o.id)}<li><button class:sel={at === 0} class:s1={at === 1} disabled={busy || !canTake(o.id)} on:click={() => tap(o.id)}><span>{o.name}</span>{#if at >= 0 && slots.length > 1}<span class="lg s{at}">{slots[at].label}</span>{/if}</button></li>{/each}</ul>
+          <ul class="plain picker">{#each pool as o}{@const n = slotOf(o.id)}<li><button class:sel={n === 0} class:s1={n === 1} disabled={busy || !canTake(o.id)} on:click={() => tap(o.id)}><span>{o.name}</span>{#if n >= 0 && slots.length > 1}<span class="lg s{n}">{slots[n].label}</span>{/if}</button></li>{/each}</ul>
           {#if view.action}<button class="ghost" disabled={busy} on:click={clearPicks}>Clear my choice</button>{/if}
         {/if}
-      {:else if inPerson}
+      {:else}
         <p class="dim small">You have no action tonight. Tap a name anyway, so nobody in the room can tell. Nothing is sent.</p>
         <ul class="plain picker">{#each living as p}{#if p.id !== view.player_id}<li><button class:sel={decoy === p.id} on:click={() => (decoy = p.id)}>{p.name}</button></li>{/if}{/each}</ul>
-      {:else}<p class="dim">You have nothing to do tonight.</p>{/if}
-    {:else if phase === "dawn"}
-      <p class="dim">The sun comes up over the river.</p>
-    {:else if phase === "discussion"}
-      <details class="who"><summary>Players ({living.length} alive)</summary><ul class="plain roster small">{#each pub.players as p}<li class:gone={!p.alive}><span>{p.name}</span><span class="dim">{#if p.revealedRole || p.finalRole}{p.revealedRole ?? p.finalRole}{:else if !p.alive}dead{:else if p.shipped}sent away{/if}</span></li>{/each}</ul></details>
+      {/if}
+    {:else}
+      {#if phase === "night" && !isDead}<p class="dim">You have nothing to do tonight.</p>{/if}
+      <ul class="plain roster">{#each living as p}<li><span><i class="dot" aria-hidden="true"></i>{p.name}{#if p.id === view.player_id}<span class="dim tag">(you)</span>{/if}</span><span class="dim">{p.revealedRole ?? p.finalRole ?? (p.shipped ? "sent away" : "")}</span></li>{/each}</ul>
     {/if}
-    {#if view.canReveal && !showRole}<button class="ghost" disabled={busy} on:click={() => act("reveal")}>Reveal yourself as the {view.role}</button>{/if}
+    {#if out.length && phase !== "over"}
+      <h3>Lanterns out</h3>
+      <ul class="plain roster">{#each out as p}<li class="gone"><span><i class="dot out" aria-hidden="true"></i>{p.name}{#if p.id === view.player_id}<span class="tag">(you)</span>{/if}</span><span class="dim">{p.revealedRole ?? p.finalRole ?? ""}</span></li>{/each}</ul>
+    {/if}
+    {#if view.canReveal}<button class="ghost" disabled={busy} on:click={() => act("reveal")}>Reveal yourself as the {view.role}</button>{/if}
   </section>
+  {:else if at === "role"}
+  <section class="panel">
+    {#if inPerson && !["reveal", "over"].includes(phase)}<p class="dim small tc">Opening another tab hides your role again.</p>{/if}
+    {#if myRole}<RoleCard role={myRole} guideLinks={false} /><RoleExtras {view} />{/if}
+  </section>
+  {:else if at === "settings"}
+  <section class="panel">
+    <Settings inGame>
+      {#if hasBots && phase !== "over"}
+        <h3 class="group">Test game</h3>
+        <!-- Not during an in-person Night: a stray tap on it once ended a turn (Nik, 27 Nov). -->
+        <button class="line" disabled={busy || (inPerson && phase === "night")} on:click={() => act("skip")}><span>Skip this phase<br /><span class="dim small">{inPerson && phase === "night" ? "Not during the Night in person." : "Test games only."}</span></span></button>
+      {/if}
+      <h3 class="group">Sound</h3>
+      <button class="line" role="switch" aria-checked={speaker} on:click={() => flipSpeaker(party)}><span>Game sounds on this phone<br /><span class="dim small">{inPerson ? "Bells, cards and the river. In person, one phone plays them for the room." : "Bells, cards and the river."}</span></span><span class="toggle" class:on={speaker}></span></button>
+    </Settings>
+  </section>
+  {/if}
 
-  {#if layout === "select" && phase !== "over"}<button class="chatpeek" on:click={() => (chatOpen = true)}>Show chat{unread ? ` · ${unread} new` : ""}</button>{/if}
+  {#if $desk || at === "chat"}
   <section class="chat">
     {#if (isEvil && phase === "night") || (isDead && !inPerson)}
       <div class="tabs">
-        <button class:on={tab === "town"} on:click={() => (tab = "town")}>Town</button>
-        {#if isEvil && phase === "night"}<button class:on={tab === "faction"} on:click={() => (tab = "faction")}>{view.faction}</button>{/if}
-        {#if isDead && !inPerson}<button class:on={tab === "dead"} on:click={() => (tab = "dead")}>The dead</button>{/if}
+        {#each chats as c}<button class:on={tab === c} aria-pressed={tab === c} on:click={() => { tab = c; sidePicked = true; }}>{c === "town" ? "Town" : c === "dead" ? "The dead" : view.faction}{#if !$desk && tab !== c && fresh[c]}<span class="badge" aria-label="{fresh[c]} new">{fresh[c]}</span>{/if}</button>{/each}
       </div>
     {/if}
-    <div class="log" bind:this={chatEl} aria-live="polite">
+    <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions a11y-no-static-element-interactions -->
+    <div class="log" bind:this={chatEl} use:follow on:scroll={onLog} on:click={putAway} aria-live="polite">
       <!-- Highlights (Nik, 19 Dec): headings per Night, Dawn and Day, deaths in their own box, and your results under them. -->
       {#each rows as r (r.key)}
         {#if r.kind === "head"}<h4 class="when"><span>{r.label}</span>{#if r.note}<small>{r.note}</small>{/if}</h4>
@@ -293,11 +356,13 @@
         {:else}<p class:narr={r.m.sender === "Narrator" && r.m.channel !== "private"} class:priv={r.m.channel === "private"} class:kill={r.tone === "kill"} class:good={r.tone === "good"} class:late={wait(r) > 0} style={wait(r) > 0 ? `--wait:${wait(r)}s` : undefined} on:animationend={() => shown(r.key)}>{#if r.m.sender !== "Narrator"}<b>{r.m.sender}:</b> {/if}{@html summaryHtml(r.m.body)}</p>{/if}
       {/each}
     </div>
+    {#if !$desk && below}<button class="newer" on:click={toEnd}>{below} new ↓</button>{/if}
     {#if canType}
-      <form class="send" on:submit|preventDefault={send}><input bind:value={draft} maxlength="300" placeholder={tab === "town" ? "Type to the town" : tab === "dead" ? "Type to the dead" : "Type to your side"} aria-label="Message" /><button class="go" type="submit">Send</button></form>
+      <form class="send" on:submit|preventDefault={send}><input bind:value={draft} maxlength="300" placeholder={tab === "town" ? "Type to the town" : tab === "dead" ? "Type to the dead" : "Type to your side"} aria-label="Message" /><button class="go" type="submit" on:mousedown={(e) => { if (!$desk) e.preventDefault(); /* the box keeps the keyboard open */ }}>Send</button></form>
     {:else if tab === "faction" && view.role === "Kingpin"}<p class="dim small pad">You can read your side's chat, but you cannot write in it.</p>
     {:else if !pub.townChat && tab === "town" && phase !== "night"}<p class="dim small pad">Town chat is off. Talk out loud.</p>{/if}
   </section>
+  {/if}
   {#if $desk}
     <!-- Desktop (Nik, 14 Nov): your role stays on the right for the whole game. Powers are never here: they sit on your own name on the left (16 Nov). -->
     <aside class="rcol" aria-label="Your role">
@@ -311,19 +376,14 @@
     </aside>
   {/if}
   <!-- Verdict (Nik, 14 Nov): a small see-through card in the middle of the screen instead of two big buttons; the chat stays readable behind it. -->
-  {#if phase === "verdict" && view.canVerdict && !isDead && !paused && !(showRole && !$desk)}
+  {#if phase === "verdict" && view.canVerdict && !isDead && !paused && ($desk || at === "chat" || at === "players")}
     <div class="vpop" role="dialog" aria-label="Verdict">
       <p><b>{nameOf(pub.accused)}</b><br /><span class="dim small">Guilty or innocent?</span></p>
       <div class="pair"><button class="guilty" class:sel={view.myVerdict === "guilty"} disabled={busy} on:click={() => act("verdict", { choice: "guilty" })}>Guilty</button><button class:sel={view.myVerdict === "innocent"} disabled={busy} on:click={() => act("verdict", { choice: "innocent" })}>Innocent</button></div>
     </div>
   {/if}
-  <!-- Game over (Nik, 10 Nov): Chat/Players and Home sit in their own bar at the bottom, spaced away from the list. -->
-  {#if phase === "over" && !showRole && !$desk}
-    <div class="pair overbar">
-      {#if overTab === "players"}<button class="ghost" on:click={() => (overTab = "chat")}>Chat</button>{:else}<button class="ghost" on:click={() => (overTab = "players")}>Players</button>{/if}
-      <button class="go" on:click={onHome}>Home</button>
-    </div>
-  {/if}
+  <!-- Gone in the dark room, so every sleeping phone looks the same and has nothing to tap. -->
+  {#if !$desk && !roomDark}<PhoneBar game {at} badge={unread} {todo} onGo={goTab} />{/if}
 
   {#if paused}
     <div class="overlay" role="dialog" aria-modal="true" aria-label="Game paused">
@@ -338,9 +398,9 @@
   {#if leaving}
     <div class="overlay" role="dialog" aria-modal="true" aria-label="Leave the game">
       <div class="sheet tc">
-        <h2>Leave the game?</h2>
-        <p class="dim">The game carries on without you.</p>
-        <div class="pair"><button class="ghost" on:click={() => (leaving = false)}>Stay</button><button class="go" on:click={() => { leaving = false; onHome(); }}>Leave</button></div>
+        <h2>{$desk ? "Leave the game?" : "Back to the lobby?"}</h2>
+        <p class="dim">The game carries on without you.{$desk ? "" : " You can return to it from Play."}</p>
+        <div class="pair"><button class="ghost" data-click on:click={() => (leaving = false)}>Stay</button><button class="go" data-click on:click={() => { leaving = false; onHome(); }}>{$desk ? "Leave" : "Lobby"}</button></div>
       </div>
     </div>
   {/if}
@@ -357,12 +417,12 @@
           <p class="dim small">{pub.size} players · evil side: {pub.setup}. Tap a line to see its roles.</p>
           <Roster size={pub.size} mode={pub.setup} onPick={(f, t) => { libF = f; libT = t; libSearch = ""; rosterView = "roles"; }} />
         {/if}
-        <button class="wide" on:click={closeRoster}>Close</button>
+        <button class="wide" data-click on:click={closeRoster}>Close</button>
       </div>
     </div>
   {/if}
-  <!-- Not during an in-person Night: on a phone it sits under the names, and a stray tap ended a turn (Nik, 27 Nov). -->
-  {#if hasBots && phase !== "over" && !(inPerson && phase === "night")}<button class="skip" disabled={busy} on:click={() => act("skip")}>Skip this phase (test games only)</button>{/if}
+  <!-- Not during an in-person Night: a stray tap ended a turn (Nik, 27 Nov). On phones it's in the game's Settings. -->
+  {#if $desk && hasBots && phase !== "over" && !(inPerson && phase === "night")}<button class="skip" disabled={busy} on:click={() => act("skip")}>Skip this phase (test games only)</button>{/if}
   {#if err}<p class="toast" role="alert">{err}</p>{/if}
 </main>
 {/if}

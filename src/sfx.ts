@@ -13,6 +13,9 @@ export const sfxVol = writable(prefs.sfxVol);
 /** Whether this device plays sounds for the party on screen. Always true online and on the menus. */
 export const sfxHere = writable(true);
 
+/** No clicks at all: an in-person Night, when a tap would tell the room who is choosing (Nik, 20 Dec). */
+export const hush = writable(false);
+
 type Opts = { at?: number; vol?: number; rate?: number; fadeIn?: number; until?: number; loop?: boolean };
 export type Live = { stop: (fade?: number) => void };
 const files = new Map<Sound, Promise<AudioBuffer | null>>();
@@ -56,6 +59,14 @@ export function sfx(n: Sound, o: Opts = {}): Live {
     if (o.until) { const e = Math.max(t, t0 + o.until), f = o.loop ? 4 : 0.6; g.gain.setValueAtTime(v, e); g.gain.linearRampToValueAtTime(0, e + f); node.stop(e + f + 0.1); }
   });
   return me;
+}
+// One click for every tap that moves you around the menus (Nik, 20 Dec): the sound a Guide card always had. The whole app
+// shares this one listener, so no tap can sound twice. Votes, night choices, verdicts and messages are not on the list.
+// A button with nothing else to match says data-click.
+const NAV = "[data-click], .phonebar button, .brand, .tb, .gside button, .link, .line:not([role=switch]), .gbox, .tile, .slotbtn, .term, .rel button, .tabs button, .segf button";
+export function navClick(e: MouseEvent) {
+  const b = (e.target as Element | null)?.closest?.("button,a");
+  if (b?.matches(NAV) && !get(hush)) sfx("card-place", { vol: 0.6 });
 }
 export function stopSfx(fade = 0.3) { [...live].forEach((l) => l.stop(fade)); }
 

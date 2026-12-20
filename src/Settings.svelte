@@ -4,10 +4,12 @@
   import { call, sb } from "./api";
   import { prefs, canBuzz, buzz, pushState, pushOn, pushOff, pushSupported, needsHomeScreen } from "./prefs";
   import { musicOn, musicVol, startMusic } from "./music";
-  import { sfx, sfxOn, sfxVol } from "./sfx";
+  import { hush, sfx, sfxOn, sfxVol } from "./sfx";
   import { desk } from "./desk";
-  export let onBack: () => void;
-  export let onSignOut: () => void;
+  /** Inside a running game (phones): sounds and phone settings only, under the rows the game puts first. Nothing here can sign you out of it. */
+  export let inGame = false;
+  export let onBack: () => void = () => {};
+  export let onSignOut: () => void = () => {};
 
   let view: "list" | "profile" | "password" | "email" | "emailcode" | "delete" = "list";
   let newEmail = "", curPw = "", otp = "";
@@ -20,7 +22,7 @@
   const mask = (e: string) => { const [u, d] = e.split("@"); return u ? `${u[0]}${"•".repeat(Math.max(1, u.length - 1))}@${d}` : e; };
 
   onMount(async () => {
-    try { me = await call("me"); name = me.name; username = me.username; } catch (e) { fail(e); }
+    if (!inGame) try { me = await call("me"); name = me.name; username = me.username; } catch (e) { fail(e); }
     push = await pushState().catch(() => "unsupported" as const);
   });
 
@@ -65,7 +67,7 @@
     try { await call("deleteAccount"); await sb.auth.signOut(); onSignOut(); } catch (e) { fail(e); }
     busy = false;
   }
-  const toggleBuzz = () => { buzzOn = !buzzOn; prefs.buzz = buzzOn; if (buzzOn) buzz(); };
+  const toggleBuzz = () => { buzzOn = !buzzOn; prefs.buzz = buzzOn; if (buzzOn && !inGame) buzz(); };
   const toggleAwake = () => { awakeOn = !awakeOn; prefs.awake = awakeOn; };
   async function togglePush() {
     busy = true;
@@ -77,8 +79,9 @@
   }
 </script>
 
-<main class="narrow settings">
+<svelte:element this={inGame ? "div" : "main"} class="narrow settings">
   {#if view === "list"}
+    {#if inGame}<slot />{:else}
     {#if $desk}<button class="link back" on:click={onBack}>Back</button>{/if}
     <h1 class="ptitle">Settings</h1>
 
@@ -93,8 +96,9 @@
     <h3 class="group">Sound</h3>
     <button class="line" role="switch" aria-checked={$musicOn} on:click={() => { musicOn.update((v) => !v); startMusic(); }}><span>Music<br /><span class="dim small">The Lobby Theme, on the menus and in the lobby. It fades out when a game starts.</span></span><span class="toggle" class:on={$musicOn}></span></button>
     <label class="line static vol" class:off={!$musicOn}><span>Music volume</span><input type="range" min="0" max="100" step="1" bind:value={$musicVol} on:input={() => { if (!$musicOn && $musicVol > 0) musicOn.set(true); startMusic(); }} aria-label="Music volume" /><span class="dim small pct">{$musicVol}%</span></label>
-    <button class="line" role="switch" aria-checked={$sfxOn} on:click={() => { sfxOn.update((v) => !v); sfx("bell"); }}><span>Game sounds<br /><span class="dim small">Bells, cards and the river. In person, only the device that made the party plays them. To change that, tap the speaker at the top of the game.</span></span><span class="toggle" class:on={$sfxOn}></span></button>
-    <label class="line static vol" class:off={!$sfxOn}><span>Sound volume</span><input type="range" min="0" max="100" step="1" bind:value={$sfxVol} on:input={() => { if (!$sfxOn && $sfxVol > 0) sfxOn.set(true); }} on:change={() => sfx("ship")} aria-label="Game sound volume" /><span class="dim small pct">{$sfxVol}%</span></label>
+    <button class="line" role="switch" aria-checked={$sfxOn} on:click={() => { sfxOn.update((v) => !v); sfx("bell"); }}><span>Game sounds<br /><span class="dim small">Bells, cards and the river. In person, only the device that made the party plays them. To change that, {$desk ? "tap the speaker at the top of the game" : "open Settings in the game"}.</span></span><span class="toggle" class:on={$sfxOn}></span></button>
+    {/if}
+    <label class="line static vol" class:off={!$sfxOn}><span>Sound volume</span><input type="range" min="0" max="100" step="1" bind:value={$sfxVol} on:input={() => { if (!$sfxOn && $sfxVol > 0) sfxOn.set(true); }} on:change={() => { if (!inGame) sfx("ship"); else if (!$hush) sfx("card-place"); }} aria-label="Game sound volume" /><span class="dim small pct">{$sfxVol}%</span></label>
 
     <h3 class="group">In the game</h3>
     <button class="line" role="switch" aria-checked={buzzOn} on:click={toggleBuzz}><span>Buzz on each phase{#if !canBuzz()}<br /><span class="dim small">This phone can't buzz.</span>{/if}</span><span class="toggle" class:on={buzzOn}></span></button>
@@ -108,10 +112,11 @@
     </button>
     {#if needsHomeScreen() && pushSupported()}<p class="dim small">On iPhone, notifications only work from the Home Screen icon.</p>{/if}
 
-    <div class="stack end">
+    {#if inGame}<p class="dim small">Your name, email, password and the lobby music are in Settings outside the game.</p>
+    {:else}<div class="stack end">
       <button class="wide weak" on:click={async () => { await sb.auth.signOut(); onSignOut(); }}>Sign out</button>
-      <button class="wide danger" on:click={() => { sure = false; view = "delete"; }}>Delete my account</button>
-    </div>
+      <button class="wide danger" data-click on:click={() => { sure = false; view = "delete"; }}>Delete my account</button>
+    </div>{/if}
   {:else if view === "profile"}
     <button class="link back" on:click={() => (view = "list")}>Back</button>
     <h1 class="ptitle">Your name</h1>
@@ -162,4 +167,4 @@
   {/if}
   {#if msg}<p class="toast ok" role="status">{msg}</p>{/if}
   {#if err}<p class="toast" role="alert">{err}</p>{/if}
-</main>
+</svelte:element>

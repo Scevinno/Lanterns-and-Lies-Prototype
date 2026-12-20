@@ -27,7 +27,7 @@
 
     {#if data.invites.length}
       <h3>Invites</h3>
-      <ul class="plain picker">{#each data.invites as i (i.id)}<li class="invite"><span>{i.from} invited you · {i.code}</span><span class="btns"><button class="go" on:click={() => onJoin(i.code)}>Join</button><button class="weak" disabled={busy} on:click={() => act("dismissInvite", { id: i.id })}>Dismiss</button></span></li>{/each}</ul>
+      <ul class="plain picker">{#each data.invites as i (i.id)}<li class="invite"><span>{i.from} invited you · {i.code}</span><span class="btns"><button class="go" data-click on:click={() => onJoin(i.code)}>Join</button><button class="weak" disabled={busy} on:click={() => act("dismissInvite", { id: i.id })}>Dismiss</button></span></li>{/each}</ul>
     {/if}
 
     <h3>Add a friend</h3>

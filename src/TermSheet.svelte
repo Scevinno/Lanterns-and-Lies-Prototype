@@ -40,7 +40,7 @@
     <p>{term.text}</p>
     <div class="term-actions">
       {#if guideLinks}<a class="link" href="#/glossary" on:click={onClose}>All game words</a>{:else}<span></span>{/if}
-      <button class="go" on:click={onClose}>Got it</button>
+      <button class="go" data-click on:click={onClose}>Got it</button>
     </div>
   </div>
 {/if}
