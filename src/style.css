@@ -448,7 +448,8 @@ main.game.phone.kb { top:var(--kt); bottom:auto; height:var(--kh); padding-botto
 .ptop .icon { flex:none; width:44px; min-height:44px; padding:0; } .ptop .timer { flex:none; min-width:58px; font-size:26px; }
 .phone .banner { flex:none; margin:8px 0 0; }
 .strip { flex:none; margin:0; padding:8px 2px; border-bottom:1px solid var(--line); font-size:15px; }
-.phone .panel { flex:1 1 auto; padding:10px 2px 24px; overscroll-behavior:contain; }
+/* A tab scrolls at the very edge of the screen, so its scrollbar has the side gap to itself and never covers a box (Nik, 20 Dec). */
+.phone .panel { flex:1 1 auto; margin:0 calc(-12px - env(safe-area-inset-right)) 0 calc(-12px - env(safe-area-inset-left)); padding:10px calc(14px + env(safe-area-inset-right)) 24px calc(14px + env(safe-area-inset-left)); overscroll-behavior:contain; }
 .phone .phead { margin:0 0 10px; } .phead .small { font-family:"Source Sans 3",system-ui,sans-serif; font-weight:400; }
 .phone .dot { display:inline-block; width:9px; height:9px; margin-right:10px; border-radius:50%; background:var(--lamp); box-shadow:0 0 8px var(--lamp); vertical-align:1px; } .phone .dot.out { background:#333a4a; box-shadow:none; }
 .phone .roster li { padding:9px 2px; }

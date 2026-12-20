@@ -1,7 +1,7 @@
 // Lanterns & Lies service worker (12 Nov): fast reopening and push notifications.
 // Built files have hashed names, so they never change: cache first. Pictures and fonts keep their names, so they
 // are served from the cache at once and refreshed in the background. The page itself always tries the network first.
-const CACHE = "lnl-v28"; // v28: one chat, the Roster tab, the bar at the true bottom on iPhones, quieter notifications (20 Dec)
+const CACHE = "lnl-v29"; // v29: the scrollbar in a game tab no longer covers the boxes (20 Dec)
 const SCOPE = self.registration.scope;
 
 self.addEventListener("install", () => self.skipWaiting());
