@@ -482,7 +482,7 @@ describe("win conditions and chat", () => {
     const s = game(["Mobster", "Spy", "Doctor"], 2); expect(canChat(s, "p0", "faction")).toBe(true); expect(canChat(s, "p1", "faction")).toBe(false); expect(canChat(s, "p1", "town")).toBe(false);
     s.phase = "defence"; s.accused = "p1"; expect(canChat(s, "p1", "town")).toBe(true); expect(canChat(s, "p2", "town")).toBe(false);
     s.phase = "discussion"; s.townChat = false; expect(canChat(s, "p1", "town")).toBe(false);
-    s.players[2].alive = false; expect(canChat(s, "p2", "dead")).toBe(true); expect(canChat(s, "p2", "town")).toBe(false);
+    s.players[2].alive = false; expect(canChat(s, "p2", "dead")).toBe(false); expect(canChat(s, "p2", "town")).toBe(false);
   });
   it("views do not leak hidden roles", () => {
     const players = Array.from({ length: 8 }, (_, i) => ({ id: "p" + i, name: "N" + i, bot: false }));

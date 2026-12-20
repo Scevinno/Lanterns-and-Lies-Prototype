@@ -966,13 +966,11 @@ export function cmdCondemn(s: GameState, id: string, target: string, now: number
   if (t.faction === "Lanternkeepers") return afterExecutionOrDay(s, now, r, execute(s, p, `Condemned a Lanternkeeper and was overthrown. ${t.name} is spared.`));
   return afterExecutionOrDay(s, now, r, execute(s, t, "was Condemned by the Judge and executed."));
 }
-/** Who may post in each chat right now. Same-room parties can have town chat switched off. */
+/** Who may post in each chat right now. Same-room parties can have town chat switched off. The dead can't write, and nobody
+ *  can once the game is over (Nik, 20 Dec). */
 export function canChat(s: GameState, id: string, channel: string): boolean {
   const p = byId(s, id); if (!p) return false;
-  if (s.phase === "over") return true;
-  if (isPaused(s)) return false;
-  if (channel === "dead") return !p.alive && !s.inPerson;
-  if (!p.alive) return false;
+  if (s.phase === "over" || isPaused(s) || !p.alive) return false;
   if (channel === "town") {
     if (!s.townChat) return false;
     if (s.phase === "defence") return s.accused === id;
@@ -1018,6 +1016,6 @@ export function privateView(s: GameState, id: string) {
     canVote: s.phase === "vote" && p.alive && !p.shipped, canVerdict: s.phase === "verdict" && p.alive && !p.shipped && s.accused !== id,
     canReveal: false, // Reveal is a Night action now; see nightPrompt
     canCondemn: p.role === "Judge" && !!p.revealed && p.alive && s.phase === "vote" && !s.condemned,
-    channels: { town: canChat(s, id, "town"), faction: canChat(s, id, "faction"), dead: canChat(s, id, "dead") },
+    channels: { town: canChat(s, id, "town"), faction: canChat(s, id, "faction") },
   };
 }

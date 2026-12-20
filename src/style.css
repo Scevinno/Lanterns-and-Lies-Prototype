@@ -443,20 +443,26 @@ body:has(input:focus:not([type=range]):not([type=checkbox])) .phonebar { display
 main.game.phone { position:fixed; inset:0; width:100%; height:auto; min-height:0; gap:0; overflow:hidden; padding:env(safe-area-inset-top) calc(12px + env(safe-area-inset-right)) calc(65px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
 body:has(input:focus:not([type=range]):not([type=checkbox])) main.game.phone { padding-bottom:env(safe-area-inset-bottom); }
 main.game.phone.kb { top:var(--kt); bottom:auto; height:var(--kh); padding-bottom:0; } /* the part of the screen above the keyboard */
-.ptop { flex:none; display:flex; align-items:center; gap:10px; min-height:60px; padding:6px 0; border-bottom:1px solid var(--line); }
+.ptop { flex:none; display:flex; align-items:center; gap:8px; min-height:60px; padding:6px 0; border-bottom:1px solid var(--line); }
 .ptop .ph { flex:1; min-width:0; line-height:1.2; } .ptop .ph span { display:block; } .game .ptop .ptitle { margin:0; text-align:left; font-size:22px; }
 .ptop .icon { flex:none; width:44px; min-height:44px; padding:0; } .ptop .timer { flex:none; min-width:58px; font-size:26px; }
 .phone .banner { flex:none; margin:8px 0 0; }
 .strip { flex:none; margin:0; padding:8px 2px; border-bottom:1px solid var(--line); font-size:15px; }
 .phone .panel { flex:1 1 auto; padding:10px 2px 24px; overscroll-behavior:contain; }
-.phone .phead { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; } .phead h2 { margin:0; } .phead h2 .small { font-family:"Source Sans 3",system-ui,sans-serif; font-weight:400; }
+.phone .phead { margin:0 0 10px; } .phead .small { font-family:"Source Sans 3",system-ui,sans-serif; font-weight:400; }
 .phone .dot { display:inline-block; width:9px; height:9px; margin-right:10px; border-radius:50%; background:var(--lamp); box-shadow:0 0 8px var(--lamp); vertical-align:1px; } .phone .dot.out { background:#333a4a; box-shadow:none; }
 .phone .roster li { padding:9px 2px; }
 .phone summary { min-height:44px; padding:10px 2px; }
 .phone .chat { position:relative; flex:1 1 auto; border-top:none; padding:8px 0; }
-.phone .tabs button, .phone .segf button, .phone .selwrap select { min-height:44px; }
+.phone .segf button, .phone .selwrap select { min-height:44px; }
 .phone .log { overscroll-behavior:contain; }
 .phone .chat .send { margin-top:8px; }
 .newer { align-self:center; flex:none; min-height:44px; margin-top:8px; padding:4px 18px; border-color:var(--lamp); border-radius:22px; color:var(--lamp); font-size:14px; }
 main.game.phone .toast { position:absolute; top:calc(68px + env(safe-area-inset-top)); bottom:auto; z-index:9; } /* clear of the typing box */
 main.game.phone .vpop { position:absolute; }
+.phone .skip { display:block; width:100%; min-height:44px; margin-top:28px; }
+/* An evil side's Night talk inside the one chat (Nik, 20 Dec): a box in their colour, in that Night. */
+.sidechat { margin:0 0 8px; padding:6px 10px 7px; border-left:3px solid; border-radius:0 7px 7px 0; background:rgba(237,230,214,.05); font-size:15px; overflow-wrap:anywhere; }
+.sidechat small { display:block; font-size:13px; opacity:.8; } .sidechat p { margin:0 0 3px; } .sidechat p:last-child { margin:0; } .nightof { margin:8px 0 4px; }
+/* The iPhone Home Screen app: a little more page than screen, so viewport.ts can scroll a pixel and back (see there). */
+html.ios-app body { min-height:calc(100lvh + 2px); }

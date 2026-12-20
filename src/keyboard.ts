@@ -1,6 +1,7 @@
 // The phone's keyboard (Nik, 20 Dec). iPhones and Android lay it over the page without making the page shorter, so a box
 // at the bottom ends up behind it. This is the part of the screen still showing while it is open, or null when it is shut.
 import { readable } from "svelte/store";
+import { settle } from "./viewport";
 
 const typing = () => { const a = document.activeElement; return a instanceof HTMLInputElement && !["range", "checkbox"].includes(a.type); };
 export const keyboard = readable<{ top: number; height: number } | null>(null, (set) => {
@@ -14,6 +15,7 @@ export const keyboard = readable<{ top: number; height: number } | null>(null, (
     const now = typing() && full - vv.height > 120;
     // Android's back button shuts the keyboard but leaves the box selected; letting go of it brings the bottom bar back.
     if (open && !now && typing()) (document.activeElement as HTMLElement).blur();
+    if (open && !now) settle(); // iPhones can leave the page pushed up after the keyboard goes
     open = now; set(now ? { top: vv.offsetTop, height: vv.height } : null);
   };
   look();

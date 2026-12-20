@@ -36,7 +36,7 @@ export const HOW_TO_PLAY: Section[] = [
   { title: "Night", tone: "night", body: [
     "Each player with a Night ability chooses their target or targets, or chooses to do nothing.",
     "A Lanternkeeper investigator or Power role who dies that Night learns nothing.",
-    "The Mafia or Syndicate has its own chat at Night.",
+    "The Mafia or Syndicate can write to each other at Night. Nobody else sees it.",
   ] },
   { title: "Night order", tone: "night", kind: "order", body: [
     "Swaps and Holds",
@@ -64,7 +64,7 @@ export const HOW_TO_PLAY: Section[] = [
     "A result always names the player you chose, even if a swap or a redirect sent you somewhere else.",
   ] },
   { title: "Chats", body: [
-    "Online: the town chat is open in the Day and at Dusk. The evil side has its own chat at Night, and the dead talk among themselves.",
+    "Online: the town chat is open in the Day and at Dusk. At Night only the evil side can write, and only they see it. The dead can read but not write.",
     "In person: only the evil side's Night chat is on. Everything else is said out loud.",
     "Anyone in an in-person party can pause the game, for a break or a late arrival.",
   ] },

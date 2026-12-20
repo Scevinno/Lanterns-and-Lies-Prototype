@@ -18,6 +18,19 @@ export async function call(action: string, body: Record<string, unknown> = {}) {
   return json;
 }
 
+/** "The game is on this screen" or "it's gone", for notifications (presence.ts). A plain request, because it must get out while
+ *  the app is being closed. Until the database has the function it gives up quietly. */
+let token = "", noPresence = false;
+export async function here(page: string, on: boolean) {
+  if (noPresence) return;
+  if (on || !token) token = (await sb.auth.getSession()).data.session?.access_token ?? "";
+  if (!token) return;
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/lnl_on_screen`, { method: "POST", keepalive: !on, headers: { "Content-Type": "application/json", apikey: PUBLISHABLE, Authorization: `Bearer ${token}` }, body: JSON.stringify({ p_page: page, p_on: on }) });
+    if (r.status === 404) noPresence = true;
+  } catch { /* offline: the server's word runs out by itself */ }
+}
+
 // ---- The clock ----
 // The phone's clock is only used to measure how far it is from the server's. The countdown is always
 // "deadline minus server time now", never a number being ticked down, so a phone that sleeps can't drift.

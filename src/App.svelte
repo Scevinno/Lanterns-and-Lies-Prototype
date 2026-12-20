@@ -23,6 +23,8 @@
   import { setMusicScene } from "./music";
   import { enterParty, hush, leaveParty, navClick, preloadSfx, sfx } from "./sfx";
   import PhoneBar from "./PhoneBar.svelte";
+  import { presence } from "./presence";
+  import ViewportInfo from "./ViewportInfo.svelte";
   const TOP: [string, string][] = [["play", "Play"], ["guide", "Guide"], ["friends", "Friends"], ["games", "My games"], ["settings", "Settings"]];
   const topOn = (r: string, at: string) => at === r || (r === "guide" && ["rules", "combat", "glossary", "term", "roles"].includes(at)) || (r === "play" && (at === "create" || at === "party"));
 
@@ -55,8 +57,12 @@
   const fail = (e: unknown) => { err = (e as Error).message; setTimeout(() => (err = ""), 4000); };
   const go = (r: string) => { location.hash = "#/" + r; };
 
+  // The hidden screen read-out: #/viewport, or five quick taps on the title (ViewportInfo.svelte).
+  let readout = false, taps: number[] = [];
+  const titleTap = () => { const t = Date.now(); taps = [...taps.filter((x) => t - x < 2500), t]; if (taps.length >= 5) { readout = true; taps = []; } };
   async function route_() {
-    const h = location.hash.replace(/^#\/?/, "") || "home";
+    let h = location.hash.replace(/^#\/?/, "") || "home";
+    if (h === "viewport") { readout = true; h = "home"; history.replaceState(null, "", "#/home"); }
     if (h.startsWith("join/")) { pendingCode = h.slice(5).toUpperCase(); if (session) { await join(pendingCode); pendingCode = ""; } else route = "home"; return; }
     if (h.startsWith("party/")) { await openParty(h.slice(6)); return; }
     if (h === "rosters") { guideTab = "rosters"; openRole = null; route = "roles"; leaveChannel(); return; }
@@ -181,6 +187,7 @@
   // music starting up in the room at Night would give that player away.
   $: setMusicScene(ready && !inGame && !$hush);
   $: topbar = $desk && ready && session && route !== "home" && !inGame;
+  $: presence(!!session && !resetting);
   // The phone's bottom bar (Nik, 19 Dec): on every menu screen, and in a party's lobby since 20 Dec. A game brings its own tabs.
   $: phonebar = !$desk && ready && session && !resetting && !inGame;
   // What Home offers to return to: a running game, or a party still filling up (made in the last three hours).
@@ -211,6 +218,7 @@
   <nav class="topbar" aria-label="Main"><button class="brand" on:click={() => go("home")}>Lanterns <span class="amp">&amp;</span> Lies</button><span class="grow"></span>{#each TOP as [r, l]}<button class="tb" class:on={topOn(r, route)} on:click={() => go(r)}>{l}</button>{/each}<span class="me dim">{session.user.user_metadata?.display_name ?? ""}</span><SoundButton /></nav>
 {:else if ready && !inGame}<SoundButton floating />
 {/if}
+{#if readout}<ViewportInfo onClose={() => (readout = false)} />{/if}
 {#if phonebar}<PhoneBar at={route} badge={invites + requests} onGo={go} />{/if}
 {#if !ready}
   <Loading />
@@ -386,7 +394,8 @@
 {:else if !$desk}
   <!-- Phones (Nik, 19 Dec): the bar replaces the menu list, so Home is the Play screen: both kinds of game, and joining by code. -->
   <main class="center narrow home phone">
-    <h1 class="mark">Lanterns<br /><span class="amp">&amp;</span> Lies</h1>
+    <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
+    <h1 class="mark" on:click={titleTap}>Lanterns<br /><span class="amp">&amp;</span> Lies</h1>
     <div class="stack">
       {#if running}<button class="wide running" data-click on:click={() => go("party/" + running.id)}><span><b>{running.status === "playing" ? "Your game is still running" : "Your party is waiting"}</b><br /><span class="small">{running.size} players</span></span><b class="lamp">Return</b></button>{/if}
       <button class="wide" disabled title="Public games come after private parties">Public game<br /><span class="dim small">15 players. Coming after private parties.</span></button>

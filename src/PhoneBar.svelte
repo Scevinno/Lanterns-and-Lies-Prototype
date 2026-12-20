@@ -8,19 +8,18 @@
   export let onGo: (r: string) => void;
   type Tab = [string, string, string, string[]];
   const PEOPLE = "M12.5 9a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM3 20c0-4 2.5-6 6-6s6 2 6 6M16 6a3 3 0 0 1 0 6M17 14c2.5 0 4 2 4 5";
-  const SETTINGS: Tab = ["settings", "Settings", "M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z", ["settings"]];
   const MENU: Tab[] = [
     ["home", "Play", "M8 5l11 7-11 7z", ["home", "play", "create", "party"]],
     ["guide", "Guide", "M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14", ["guide", "rules", "combat", "glossary", "term", "roles"]],
     ["friends", "Friends", PEOPLE, ["friends"]],
     ["games", "My games", "M5 4h10v15H5zM15 7l4 1-2.5 12-6-1", ["games"]],
-    SETTINGS,
+    ["settings", "Settings", "M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z", ["settings"]],
   ];
   const GAME: Tab[] = [
     ["players", "Players", PEOPLE, ["players"]],
     ["chat", "Chat", "M4 5h16v11h-9l-4 4v-4H4z", ["chat"]],
     ["role", "Character", "M6 3h12v18H6zM14.5 9.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM8.5 17.5c.4-2.4 1.8-3.5 3.5-3.5s3.1 1.1 3.5 3.5", ["role"]],
-    SETTINGS,
+    ["roster", "Roster", "M5 4h14v16H5zM8.5 8.5h7M8.5 12h7M8.5 15.5h4.5", ["roster"]],
     ["lobby", "Lobby", "M13 4h6v16h-6M9 8l-4 4 4 4M5 12h9", []],
   ];
   $: counted = game ? "chat" : "friends";

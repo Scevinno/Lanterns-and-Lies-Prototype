@@ -3,7 +3,8 @@
   // and the lobby picture fades into the game's day picture. Desktop and phone alike, once per tab that saw the shuffle.
   // The card is laid out like a playing card (Nik, 26 Nov): name at the top, the character in its faction ring, and the
   // one-line rule underneath (the same line as the in-game roster). After 15 seconds it hides itself and the usual role
-  // screen, with the full card, takes the rest of the 30-second reveal (Nik, 26 Nov).
+  // screen, with the full card, takes the rest of the 30-second reveal (Nik, 26 Nov). Only the card shows, no text or
+  // button under it (Nik, 20 Dec).
   // The front, redesigned (Nik, 27 Nov; design/card-edge-previews.html, option 6): a playing card with the faction's
   // symbol in two corners, the character standing on the card's own stone background (its picture has no frame and fades
   // at the edges), the faction under it and the one-line rule. Both faces have a gold frame 6.75/340 of the card's width.
@@ -30,20 +31,19 @@
   const icon = ICONS[role.faction] ?? ICONS.Lanternkeepers;
   $: line = SIMPLE[role.name]?.line ?? "";
 
-  let stage = 0;      // 0 deck, 1 card turning and growing, 2 caption shown, 3 closing
+  let stage = 0;      // 0 deck, 1 card turning and growing, 2 closing
   let turns = 0;      // 0 back, 1 face up
   const timers: any[] = [];
   const at = (ms: number, fn: () => void) => timers.push(setTimeout(fn, reduce ? Math.min(ms, 300) : ms));
   onMount(() => {
     at(150, () => { stage = 1; turns = 1; sfx("card-flip", { at: reduce ? 0 : 0.45 }); });
-    at(1300, () => (stage = 2));
     at(15000, close);
   });
   onDestroy(() => timers.forEach(clearTimeout));
-  function close() { timers.forEach(clearTimeout); stage = 3; setTimeout(onDone, 500); }
+  function close() { timers.forEach(clearTimeout); stage = 2; setTimeout(onDone, 500); }
 </script>
 
-<div class="dr" class:out={stage === 3} class:wide aria-live="polite">
+<div class="dr" class:out={stage === 2} class:wide aria-live="polite">
   <div class="dr-bg" class:fade={stage >= 1} style="background-image:url({base}bg/nav{wide ? '-wide' : ''}.webp)" aria-hidden="true"></div>
   <div class="dr-deck">
     {#each [0, 1, 2, 3, 4] as k}<div class="dr-under" class:drop={stage >= 1} style="--k:{k}"></div>{/each}
@@ -63,10 +63,6 @@
         </div>
       </div>
     </div>
-  </div>
-  <div class="dr-text" class:on={stage >= 2}>
-    <p class="pill">Your role. Night 1 is coming.</p>
-    <button class="link" on:click={close}>See the full card</button>
   </div>
 </div>
 
@@ -107,9 +103,6 @@
     radial-gradient(circle, var(--lamp) 0 3px, transparent 3.5px) center/10px 10px no-repeat, linear-gradient(90deg, transparent, rgba(217,164,65,.7), transparent) center/100% 1px no-repeat; }
   .dr-line { position:absolute; left:calc(var(--u) * 46); right:calc(var(--u) * 46); top:calc(var(--u) * 356); bottom:calc(var(--u) * 46); margin:0;
     display:flex; align-items:center; justify-content:center; text-align:center; font-size:calc(var(--u) * 16); line-height:1.38; color:#e6dcc4; }
-  .dr-text { position:relative; text-align:center; opacity:0; transition:opacity .8s ease; }
-  .dr-text.on { opacity:1; }
-  .pill { margin:0; display:inline-block; padding:4px 14px; border-radius:999px; background:rgba(14,18,28,.75); border:1px solid rgba(160,180,215,.16); color:var(--lamp); }
-  .dr-text .link { margin:6px auto 0; }
+
   @media (prefers-reduced-motion: reduce) { .dr-bg, .dr-under, .dr-card, .dr-flip { transition-duration:.01s !important; } }
 </style>

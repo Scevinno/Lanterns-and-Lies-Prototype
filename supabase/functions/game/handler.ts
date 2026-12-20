@@ -6,6 +6,7 @@ import {
   advance, canChat, cmdCondemn, cmdEyes, cmdNight, cmdPause, cmdResume, isPaused, cmdReveal, cmdVerdict, cmdVote, createGame, cmdSkip, mathRng, turnAlert, timerOptions, actSeconds, privateView, publicView,
   type GameState, type Msg, type Timers,
 } from "../../../shared/engine.ts";
+import { toNotify } from "../../../shared/push.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -34,8 +35,11 @@ async function vapid() {
   const k = data!.value as { publicKey: string; privateKey: string };
   webpush.setVapidDetails(SITE, k.publicKey, k.privateKey); vapidPublic = k.publicKey; return vapidPublic;
 }
-async function notify(userIds: (string | null)[], msg: { title: string; body: string; url?: string; tag?: string }) {
-  const ids = [...new Set(userIds.filter(Boolean))] as string[]; if (!ids.length) return;
+// Nobody is told while the game is on one of their screens (Nik, 20 Dec). The check is here and not on the phone, because an
+// iPhone cancels notifications for good after a few that arrive and show nothing.
+async function notify(userIds: (string | null)[], msg: { title: string; body: string; url?: string; tag?: string }, always = false) {
+  let ids = [...new Set(userIds.filter(Boolean))] as string[]; if (!ids.length) return;
+  if (!always) { const { data: seen } = await db.from("on_screen").select("user_id, until").in("user_id", ids); ids = toNotify(ids, seen, Date.now()); if (!ids.length) return; }
   try { await vapid(); } catch (e) { console.error("push keys", (e as Error).message); return; }
   const { data } = await db.from("push_subscriptions").select("*").in("user_id", ids);
   await Promise.allSettled((data ?? []).map(async (r) => {
@@ -235,7 +239,7 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
     await db.from("push_subscriptions").upsert({ endpoint: String(sub.endpoint), user_id: u.id, p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) }); return { ok: true };
   },
   async pushUnsubscribe(b, req) { const u = await userOf(req); await db.from("push_subscriptions").delete().eq("endpoint", String(b.endpoint ?? "")).eq("user_id", u.id); return { ok: true }; },
-  async pushTest(_b, req) { const u = await userOf(req); await notify([u.id], { title: "Lanterns & Lies", body: "Notifications are on.", tag: "test" }); return { ok: true }; },
+  async pushTest(_b, req) { const u = await userOf(req); await notify([u.id], { title: "Lanterns & Lies", body: "Notifications are on.", tag: "test" }, true); return { ok: true }; },
 
   // Friends and invites (Nik, 12 Nov).
   async friends(_b, req) {
@@ -287,12 +291,11 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
   async chat(b, req) {
     const u = await userOf(req); const me = await myPlayer(b.party, u.id); const body = clean(b.body, 300); if (!body) return { ok: true };
     const { data: gs } = await db.from("game_state").select("state").eq("party_id", b.party).single(); const s = gs?.state as GameState; if (!s) throw new Oops("The game has not started.");
-    const want = b.channel as string; if (!["town", "faction", "dead"].includes(want)) throw new Oops("Unknown chat.");
+    const want = b.channel as string; if (!["town", "faction"].includes(want)) throw new Oops("Unknown chat.");
     if (!canChat(s, me.id, want)) throw new Oops("You cannot use this chat right now.");
     const p = s.players.find((x) => x.id === me.id)!;
-    const channel = s.phase === "over" ? "town" : want === "faction" ? p.faction : want;
-    const sender = want === "faction" && p.role === "Kingpin" ? "The Kingpin" : p.name;
-    const { error } = await db.from("messages").insert({ party_id: b.party, channel, sender, body }); if (error) throw error; return { ok: true };
+    const channel = want === "faction" ? p.faction : want;
+    const { error } = await db.from("messages").insert({ party_id: b.party, channel, sender: p.name, body }); if (error) throw error; return { ok: true };
   },
 };
 
