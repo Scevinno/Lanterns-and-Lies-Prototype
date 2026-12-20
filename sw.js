@@ -1,7 +1,7 @@
 // Lanterns & Lies service worker (12 Nov): fast reopening and push notifications.
 // Built files have hashed names, so they never change: cache first. Pictures and fonts keep their names, so they
 // are served from the cache at once and refreshed in the background. The page itself always tries the network first.
-const CACHE = "lnl-v27"; // v27: the bottom bar in a game, a locked top and chat box, one click sound (20 Dec)
+const CACHE = "lnl-v28"; // v28: one chat, the Roster tab, the bar at the true bottom on iPhones, quieter notifications (20 Dec)
 const SCOPE = self.registration.scope;
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -37,12 +37,14 @@ self.addEventListener("fetch", (e) => {
   }
 });
 
-// Push: the game server sends { title, body, url, tag }. Nothing shows while the game is open on screen.
+// Push: the game server sends { title, body, url, tag }, and sends nothing to a player whose game is on screen. One can still
+// slip through as the app opens. Other browsers may then drop it; an iPhone must show it, because it cancels the
+// notifications of a site after three that show nothing.
+const mustShow = (tag) => tag === "test" || (/AppleWebKit/.test(self.navigator.userAgent) && !/Chrome|Chromium|Android/.test(self.navigator.userAgent));
 self.addEventListener("push", (e) => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { title: "Lanterns & Lies", body: e.data?.text() ?? "" }; }
   e.waitUntil((async () => {
-    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    if (wins.some((w) => w.visibilityState === "visible" && w.focused)) return;
+    if (!mustShow(d.tag) && (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).some((w) => w.visibilityState === "visible")) return;
     await self.registration.showNotification(d.title || "Lanterns & Lies", {
       body: d.body || "", tag: d.tag || "lnl", renotify: true, icon: SCOPE + "icon-192.png", badge: SCOPE + "badge-96.png", data: { url: d.url || SCOPE }, vibrate: [180, 80, 180],
     });
